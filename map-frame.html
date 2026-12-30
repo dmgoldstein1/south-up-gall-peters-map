@@ -1,0 +1,2185 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+  // Apply the saved Day/Night choice before the first paint so a dark-mode
+  // refresh never flashes the light surface while the map initializes.
+  (() => {
+    try {
+      const match = document.cookie.match(/(?:^|; )south_up_theme=([^;]*)/);
+      const saved = match ? decodeURIComponent(match[1]) : '';
+      const requested = (new URLSearchParams(window.location.search).get('theme') || '').toLowerCase();
+      const requestedDark = requested === 'dark' || requested === 'night';
+      const requestedLight = requested === 'light' || requested === 'day';
+      if (requestedDark || (!requestedLight && saved === 'night')) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (err) {
+      // Keep the default light theme when cookies or URL parsing are unavailable.
+    }
+  })();
+  </script>
+  <title>South-Up Gall–Peters World Map (World Bank Official Boundaries)</title>
+  <link rel="stylesheet" href="vendor/ol.css">
+  <style>
+    :root {
+      color-scheme: light;
+      --ocean-bg: #bcd4e6;
+      --surface-bg: #f8f6f2;
+      --surface-translucent: rgba(255, 255, 255, 0.90);
+      --text-primary: #263238;
+      --text-heading: #2b2620;
+      --text-muted: #52606d;
+      --deg-text: #3b3228;
+      --deg-tick: #5c4f3d;
+      --border-subtle: rgba(92, 79, 61, 0.28);
+      --border-divider: rgba(92, 79, 61, 0.24);
+      --swatch-solid: #3d3428;
+      --swatch-disputed: #b22222;
+      --swatch-undetermined: #1d6fa5;
+      --swatch-ndlsa-accent: #b45309;
+      --swatch-subdiv: rgba(74, 63, 49, 0.70);
+      --swatch-ndlsa-bg: #f5eedc;
+      --swatch-city-fill: #2b2620;
+      --swatch-city-ring: #ffffff;
+      --tooltip-bg: rgba(255, 255, 255, 0.96);
+      --tooltip-border: #9aa5b1;
+      --tooltip-text: #1f2933;
+      --tooltip-disputed-text: #92400e;
+      --compass-bg: rgba(255, 255, 255, 0.88);
+      --compass-border: rgba(92, 79, 61, 0.32);
+      --cr-ring-outer: #0f172a;
+      --cr-ring-inner: #475569;
+      --cr-tick: #334155;
+      --cr-inter-dark: #0e7490;
+      --cr-inter-light: #cffafe;
+      --cr-s-dark: #1d4ed8;
+      --cr-s-light: #bfdbfe;
+      --cr-s-stroke: #172554;
+      --cr-card-dark: #475569;
+      --cr-card-light: #e2e8f0;
+      --cr-card-stroke: #1e293b;
+      --cr-label-s: #1d4ed8;
+      --cr-label-other: #0f172a;
+      --btn-hover: rgba(240, 236, 228, 0.96);
+      --draft-text: rgba(70, 62, 52, 0.26);
+      --draft-halo: rgba(255, 255, 255, 0.36);
+      --title-fill: #000000;
+      --title-outline: #ffffff;
+      --dial-size: 104px;
+      --dial-margin: 14px;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --ocean-bg: #0e1726;
+      --surface-bg: #111b2d;
+      --surface-translucent: rgba(19, 31, 51, 0.92);
+      --text-primary: #e2e8f0;
+      --text-heading: #f8fafc;
+      --text-muted: #94a3b8;
+      --deg-text: #cbd5e1;
+      --deg-tick: #64748b;
+      --border-subtle: rgba(100, 116, 139, 0.45);
+      --border-divider: rgba(100, 116, 139, 0.35);
+      --swatch-solid: #cbd5e1;
+      --swatch-disputed: #ff5c5c;
+      --swatch-undetermined: #38bdf8;
+      --swatch-ndlsa-accent: #f59e0b;
+      --swatch-subdiv: rgba(148, 163, 184, 0.80);
+      --swatch-ndlsa-bg: #302617;
+      --swatch-city-fill: #f8fafc;
+      --swatch-city-ring: #0e1726;
+      --tooltip-bg: rgba(17, 27, 45, 0.96);
+      --tooltip-border: #475569;
+      --tooltip-text: #f1f5f9;
+      --tooltip-disputed-text: #fbbf24;
+      --compass-bg: rgba(19, 31, 51, 0.90);
+      --compass-border: rgba(100, 116, 139, 0.50);
+      --cr-ring-outer: #cbd5e1;
+      --cr-ring-inner: #64748b;
+      --cr-tick: #94a3b8;
+      --cr-inter-dark: #1e293b;
+      --cr-inter-light: #64748b;
+      --cr-s-dark: #2a3066;
+      --cr-s-light: #818cf8;
+      --cr-s-stroke: #a5b4fc;
+      --cr-card-dark: #1e293b;
+      --cr-card-light: #e2e8f0;
+      --cr-card-stroke: #cbd5e1;
+      --cr-label-s: #a5b4fc;
+      --cr-label-other: #e2e8f0;
+      --btn-hover: rgba(30, 46, 74, 0.96);
+      --draft-text: rgba(226, 232, 240, 0.28);
+      --draft-halo: rgba(11, 18, 32, 0.39);
+      --title-fill: #ffffff;
+      --title-outline: #000000;
+    }
+
+    html, body { height: 100%; width: 100%; margin: 0; padding: 0; overflow: hidden; }
+    body { display: flex; flex-direction: column; background: var(--surface-bg); color: var(--text-primary); }
+    .map-stage {
+      flex: 1 1 auto; min-height: 0; width: 100%;
+      display: grid;
+      grid-template-columns: 38px minmax(0, 1fr) 38px;
+      grid-template-rows: 22px minmax(0, 1fr) 22px;
+      background: var(--surface-bg);
+    }
+    .deg-corner { background: var(--surface-bg); }
+    .deg-axis {
+      position: relative; overflow: visible;
+      contain: layout style;
+      background: var(--surface-bg); color: var(--deg-text);
+      font: 500 9.5px/1 "DejaVu Sans", system-ui, -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none; user-select: none;
+    }
+    .deg-axis-top { grid-column: 2; grid-row: 1; }
+    .deg-axis-bottom { grid-column: 2; grid-row: 3; }
+    .deg-axis-left { grid-column: 1; grid-row: 2; }
+    .deg-axis-right { grid-column: 3; grid-row: 2; }
+    .deg-tick { position: absolute; white-space: nowrap; will-change: transform; }
+    .deg-axis-top .deg-tick {
+      left: 0; bottom: 0; transform: translate3d(0, 0, 0) translateX(-50%);
+      display: flex; flex-direction: column; align-items: center;
+    }
+    .deg-axis-top .deg-tick::after {
+      content: ""; display: block; width: 1px; height: 4px; margin-top: 2px;
+      background: var(--deg-tick);
+    }
+    .deg-axis-bottom .deg-tick {
+      left: 0; top: 0; transform: translate3d(0, 0, 0) translateX(-50%);
+      display: flex; flex-direction: column-reverse; align-items: center;
+    }
+    .deg-axis-bottom .deg-tick::after {
+      content: ""; display: block; width: 1px; height: 4px; margin-bottom: 2px;
+      background: var(--deg-tick);
+    }
+    .deg-axis-left .deg-tick {
+      top: 0; right: 0; transform: translate3d(0, 0, 0) translateY(-50%);
+      display: flex; align-items: center; justify-content: flex-end;
+    }
+    .deg-axis-left .deg-tick::after {
+      content: ""; display: block; width: 4px; height: 1px; margin-left: 3px;
+      background: var(--deg-tick);
+    }
+    .deg-axis-right .deg-tick {
+      top: 0; left: 0; transform: translate3d(0, 0, 0) translateY(-50%);
+      display: flex; flex-direction: row-reverse; align-items: center; justify-content: flex-end;
+    }
+    .deg-axis-right .deg-tick::after {
+      content: ""; display: block; width: 4px; height: 1px; margin-right: 3px;
+      background: var(--deg-tick);
+    }
+    .deg-tick-text { display: inline-block; }
+    .deg-tick[data-step="5"] { font-size: 8.5px; color: var(--text-muted); }
+    .deg-tick[data-step="1"] { font-size: 8px; color: var(--text-muted); }
+    .deg-axis-top .deg-tick[data-step="5"]::after,
+    .deg-axis-bottom .deg-tick[data-step="5"]::after { height: 3px; }
+    .deg-axis-top .deg-tick[data-step="1"]::after,
+    .deg-axis-bottom .deg-tick[data-step="1"]::after { height: 2.5px; }
+    .deg-axis-left .deg-tick[data-step="5"]::after,
+    .deg-axis-right .deg-tick[data-step="5"]::after { width: 3px; }
+    .deg-axis-left .deg-tick[data-step="1"]::after,
+    .deg-axis-right .deg-tick[data-step="1"]::after { width: 2.5px; }
+    #map {
+      grid-column: 2; grid-row: 2;
+      min-height: 0; width: 100%; height: 100%;
+      background: var(--ocean-bg); position: relative;
+      box-sizing: border-box;
+      border: 1px solid var(--border-subtle);
+      contain: layout style;
+    }
+
+    .map-header {
+      position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 15;
+      display: flex; align-items: center; gap: 8px;
+      pointer-events: none;
+      max-width: calc(100% - 96px);
+    }
+    .map-title {
+      padding: 0;
+      color: var(--title-fill);
+      font: 600 12px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      letter-spacing: 0.06em; text-transform: uppercase;
+      text-align: center;
+      pointer-events: none;
+      text-shadow:
+        -1px -1px 0 var(--title-outline),
+        1px -1px 0 var(--title-outline),
+        -1px 1px 0 var(--title-outline),
+        1px 1px 0 var(--title-outline),
+        -1px 0 0 var(--title-outline),
+        1px 0 0 var(--title-outline),
+        0 -1px 0 var(--title-outline),
+        0 1px 0 var(--title-outline);
+    }
+    .map-title .title-part { white-space: nowrap; }
+    .map-title .title-zoom-hint {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.85em;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      text-transform: none;
+    }
+    .map-title .title-zoom-hint[hidden] { display: none; }
+    .theme-dial {
+      position: absolute; right: var(--dial-margin); top: var(--dial-margin); z-index: 14;
+      pointer-events: none;
+    }
+    .theme-toggle {
+      pointer-events: auto; cursor: pointer;
+      position: relative; display: block;
+      width: var(--dial-size); height: var(--dial-size); padding: 0;
+      border: none; border-radius: 50%; background: none;
+      color: var(--text-heading);
+      --dial-rot: 0deg;
+    }
+    /* Keep the dial's initial orientation in sync with the pre-paint theme so a
+       dark-mode refresh never flashes the Day orientation before JS starts. */
+    :root[data-theme="dark"] .theme-toggle { --dial-rot: 180deg; }
+    .theme-ring {
+      position: absolute; left: 50%; top: 50%; width: 100%; height: 100%;
+      transform: translate(-50%, -50%) rotate(var(--dial-rot));
+      transition: transform 800ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .theme-no-transition .theme-ring,
+    .theme-no-transition .theme-word,
+    .theme-no-transition .theme-word-text,
+    .theme-no-transition .theme-option { transition: none; }
+    .theme-disc {
+      position: absolute; inset: 0; box-sizing: border-box; border-radius: 50%;
+      background: var(--surface-translucent);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+      transition: background-color 500ms ease-in-out,
+        border-color 500ms ease-in-out;
+    }
+    .theme-toggle:hover .theme-disc { background: var(--btn-hover); }
+    .theme-arrows {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      color: var(--text-heading); opacity: 0.55;
+      pointer-events: none;
+      transition: color 500ms ease-in-out;
+    }
+    .theme-word, .theme-option {
+      position: absolute; left: 50%;
+      transform: translate(-50%, 0) rotate(calc(-1 * var(--dial-rot)));
+      transition: transform 800ms cubic-bezier(0.4, 0, 0.2, 1),
+        opacity 500ms ease;
+      opacity: 0.38; white-space: nowrap;
+    }
+    .theme-word {
+      width: 66.6667%; height: 20.8333%; overflow: visible;
+      transform: translateX(-50%) rotate(calc(-1 * var(--dial-rot)));
+      transform-origin: 50% 50%;
+    }
+    .theme-word-day { top: 2.0833%; }
+    .theme-word-night { bottom: 2.0833%; }
+    .theme-word-text {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 9px; font-weight: 800; letter-spacing: 0.12em;
+      fill: var(--text-heading);
+    }
+    .theme-word-top, .theme-word-bottom { display: none; }
+    :root[data-theme="light"] .theme-word-day .theme-word-top,
+    :root[data-theme="dark"] .theme-word-night .theme-word-top,
+    :root[data-theme="light"] .theme-word-night .theme-word-bottom,
+    :root[data-theme="dark"] .theme-word-day .theme-word-bottom {
+      display: block;
+    }
+    .theme-option { width: 18.75%; height: 18.75%; display: inline-flex; }
+    .theme-option svg { display: block; width: 100%; height: 100%; }
+    .theme-option-day { top: 22.9167%; }
+    .theme-option-night { bottom: 22.9167%; }
+    :root[data-theme="light"] .theme-option-day,
+    :root[data-theme="light"] .theme-word-day { opacity: 1; }
+    :root[data-theme="dark"] .theme-option-night,
+    :root[data-theme="dark"] .theme-word-night { opacity: 1; }
+    @media (prefers-reduced-motion: reduce) {
+      .theme-ring, .theme-word, .theme-option { transition: none; }
+    }
+    .theme-crossfade-overlay {
+      position: absolute; left: 0; top: 0;
+      width: 100%; height: 100%;
+      z-index: 5; pointer-events: none; display: block;
+    }
+    #map .ol-control { z-index: 11; }
+    body, .map-stage, .deg-corner, .deg-axis, .map-title, .theme-toggle,
+    .theme-word-text, .map-legend, .map-legend-src,
+    .compass-rose, .compass-rose svg *, .ol-control, .ol-control button,
+    .ol-scale-line, .ol-scale-line-inner, .tooltip {
+      transition: background-color 500ms ease-in-out, color 500ms ease-in-out,
+        border-color 500ms ease-in-out, fill 500ms ease-in-out,
+        stroke 500ms ease-in-out, box-shadow 500ms ease-in-out,
+        text-shadow 500ms ease-in-out;
+    }
+
+    :root[data-theme="dark"] .ol-control { background-color: rgba(19, 31, 51, 0.72); }
+    :root[data-theme="dark"] .ol-control button {
+      background-color: rgba(30, 41, 59, 0.92); color: #f1f5f9;
+      border-color: rgba(100, 116, 139, 0.45);
+    }
+    :root[data-theme="dark"] .ol-control button:hover { background-color: #334155; }
+    :root[data-theme="dark"] .ol-scale-metric,
+    :root[data-theme="dark"] .ol-scale-imperial {
+      background: rgba(2, 6, 23, 0.94);
+      border: 1px solid rgba(148, 163, 184, 0.65);
+    }
+    /* Custom control class names replace OL's default inner class, so the
+       inner label styling is restated here for both scale lines. */
+    .ol-scale-metric-inner, .ol-scale-imperial-inner {
+      border: 1px solid var(--text-muted);
+      border-top: none;
+      color: var(--text-primary);
+      font-size: 10px; font-weight: 600;
+      text-align: center; margin: 1px;
+      white-space: nowrap;
+      transition: color 500ms ease-in-out, border-color 500ms ease-in-out;
+    }
+    :root[data-theme="dark"] .ol-scale-metric-inner,
+    :root[data-theme="dark"] .ol-scale-imperial-inner {
+      border-color: #f8fafc; color: #f8fafc;
+    }
+    .ol-scale-metric, .ol-scale-imperial {
+      position: absolute; left: 8px; padding: 2px; border-radius: 4px;
+      background: var(--ol-partial-background-color, rgba(255, 255, 255, 0.75));
+    }
+    .ol-scale-metric { bottom: 8px; }
+    .ol-scale-imperial { bottom: 38px; }
+
+    .map-legend {
+      flex: 0 0 auto;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px;
+      padding: 6px 14px;
+      background: var(--surface-bg); color: var(--text-primary);
+      font: 500 11px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      border-top: 1px solid var(--border-subtle);
+      user-select: none;
+    }
+    .map-legend-row { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .swatch-slot {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 20px; height: 11px; flex-shrink: 0;
+    }
+    .swatch-line { display: inline-block; width: 20px; height: 0; }
+    .swatch-solid { border-top: 2px solid var(--swatch-solid); }
+    .swatch-disputed { border-top: 2px dashed var(--swatch-disputed); }
+    .swatch-dotted { border-top: 2.5px dotted var(--swatch-undetermined); }
+    .swatch-subdiv { border-top: 1.5px dashed var(--swatch-subdiv); }
+    .swatch-ndlsa {
+      display: inline-block; width: 20px; height: 11px; box-sizing: border-box;
+      border: 1px dashed var(--swatch-ndlsa-accent); border-radius: 1px;
+      background: repeating-linear-gradient(
+        -45deg,
+        var(--swatch-ndlsa-bg),
+        var(--swatch-ndlsa-bg) 3px,
+        var(--swatch-ndlsa-accent) 3px,
+        var(--swatch-ndlsa-accent) 4.5px
+      );
+    }
+    .swatch-capital {
+      display: inline-block; width: 7px; height: 7px; border-radius: 0;
+      background: var(--swatch-city-fill); border: 1px solid var(--swatch-city-ring);
+      box-shadow: 0 0 0 0.6px rgba(100, 116, 139, 0.45);
+    }
+    .swatch-city {
+      display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+      background: var(--swatch-city-fill); border: 1px solid var(--swatch-city-ring);
+      box-shadow: 0 0 0 0.6px rgba(100, 116, 139, 0.45);
+    }
+    .swatch-italic {
+      display: inline-block;
+      font-style: italic; font-weight: 500; font-size: 9.5px; line-height: 1;
+      color: var(--text-muted);
+    }
+    .map-legend-src {
+      margin-left: auto;
+      font-size: 10px; color: var(--text-muted); white-space: nowrap;
+      text-decoration: underline; text-underline-offset: 2px;
+      text-decoration-color: var(--border-subtle);
+    }
+    .map-legend-src:hover, .map-legend-src:focus-visible {
+      color: var(--text-heading);
+      text-decoration-color: currentColor;
+    }
+    .tooltip {
+      position: fixed; left: 0; top: 0; z-index: 20; display: none;
+      padding: 4px 8px; border: 1px solid var(--tooltip-border); border-radius: 4px;
+      background: var(--tooltip-bg); color: var(--tooltip-text);
+      font: 500 12px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      pointer-events: none;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.20);
+      white-space: nowrap;
+      will-change: transform;
+    }
+    .tooltip.disputed {
+      border-left: 3px solid var(--swatch-ndlsa-accent);
+      color: var(--tooltip-disputed-text);
+    }
+    .draft-watermark {
+      position: fixed; left: 50%; top: 50%; z-index: 18;
+      transform: translate(-50%, -50%) rotate(-24deg);
+      pointer-events: none; user-select: none; white-space: nowrap;
+      font: 900 clamp(48px, 9vw, 128px)/1 "DejaVu Sans", system-ui, sans-serif;
+      letter-spacing: 0.18em; padding-left: 0.18em;
+      color: var(--draft-text);
+      text-shadow: 0 0 2px var(--draft-halo), 0 0 12px var(--draft-halo);
+    }
+    .compass-rose {
+      position: absolute; right: var(--dial-margin); bottom: var(--dial-margin); z-index: 12;
+      width: var(--dial-size); height: var(--dial-size);
+      padding: 4px; box-sizing: border-box;
+      border-radius: 50%;
+      background: var(--compass-bg);
+      border: 1px solid var(--compass-border);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+      pointer-events: none;
+      user-select: none;
+      contain: layout style;
+    }
+    .compass-rose svg { display: block; width: 100%; height: 100%; }
+    .cr-ring-outer { fill: none; stroke: var(--cr-ring-outer); stroke-width: 1.8; }
+    .cr-ring-inner { fill: none; stroke: var(--cr-ring-inner); stroke-width: 1.0; }
+    .cr-tick { stroke: var(--cr-tick); }
+    .cr-inter-dark { fill: var(--cr-inter-dark); stroke: var(--cr-ring-outer); stroke-width: 1.0; stroke-linejoin: round; }
+    .cr-inter-light { fill: var(--cr-inter-light); stroke: var(--cr-ring-outer); stroke-width: 1.0; stroke-linejoin: round; }
+    .cr-s-dark { fill: var(--cr-s-dark); stroke: var(--cr-s-stroke); stroke-width: 1.2; stroke-linejoin: round; }
+    .cr-s-light { fill: var(--cr-s-light); stroke: var(--cr-s-stroke); stroke-width: 1.2; stroke-linejoin: round; }
+    .cr-card-dark { fill: var(--cr-card-dark); stroke: var(--cr-card-stroke); stroke-width: 1.2; stroke-linejoin: round; }
+    .cr-card-light { fill: var(--cr-card-light); stroke: var(--cr-card-stroke); stroke-width: 1.2; stroke-linejoin: round; }
+    .cr-center-outer { fill: var(--cr-card-dark); stroke: var(--cr-card-light); stroke-width: 1.2; }
+    .cr-center-inner { fill: var(--cr-card-light); }
+    .cr-label-s { fill: var(--cr-label-s); }
+    .cr-label-other { fill: var(--cr-label-other); }
+
+    @media (max-width: 720px) {
+      :root {
+        --dial-size: 60px;
+        --dial-margin: 10px;
+      }
+      .map-stage {
+        grid-template-columns: 32px minmax(0, 1fr) 32px;
+        grid-template-rows: 18px minmax(0, 1fr) 18px;
+      }
+      .deg-axis { font-size: 7.5px; letter-spacing: -0.03em; }
+      .map-header { top: 8px; gap: 5px; max-width: calc(100% - 88px); }
+      .map-title { font-size: 10px; }
+      .map-legend { padding: 5px 8px; gap: 3px 10px; font-size: 9.5px; }
+      .map-legend-src { margin-left: 0; font-size: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="map-stage" id="map-stage">
+    <div class="deg-corner" aria-hidden="true"></div>
+    <div class="deg-axis deg-axis-top" id="deg-axis-top" aria-label="Top longitude degree labels"></div>
+    <div class="deg-corner" aria-hidden="true"></div>
+    <div class="deg-axis deg-axis-left" id="deg-axis-left" aria-label="Left latitude degree labels"></div>
+    <div id="map">
+    <div class="map-header">
+      <div class="map-title"><span class="title-part">South is up</span> <span class="title-part">Gall–Peters equal-area</span><span class="title-zoom-hint" id="title-zoom-hint">Zoom in To See All Country Names</span></div>
+    </div>
+    <div class="theme-dial">
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false" aria-label="Switch to night mode">
+        <span class="theme-ring" aria-hidden="true">
+          <span class="theme-disc"></span>
+          <svg class="theme-arrows" viewBox="0 0 96 96">
+            <defs>
+              <marker id="theme-arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto">
+                <path d="M 0 0 L 10 5 L 0 10 Z" fill="currentColor"/>
+              </marker>
+            </defs>
+            <path d="M 22.6 65.8 A 31 31 0 0 1 22.6 30.2" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#theme-arrowhead)"/>
+            <path d="M 73.4 30.2 A 31 31 0 0 1 73.4 65.8" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#theme-arrowhead)"/>
+          </svg>
+          <svg class="theme-word theme-word-day" viewBox="0 0 64 20" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true">
+            <defs><path id="theme-day-arc-top" d="M -4 46 A 36 36 0 0 1 68 46"/></defs>
+            <defs><path id="theme-day-arc-bottom" d="M -4 -26 A 36 36 0 0 0 68 -26"/></defs>
+            <text class="theme-word-text theme-word-top" dy="2"><textPath href="#theme-day-arc-top" xlink:href="#theme-day-arc-top" startOffset="50%" text-anchor="middle">DAY</textPath></text>
+            <text class="theme-word-text theme-word-bottom" dy="4"><textPath href="#theme-day-arc-bottom" xlink:href="#theme-day-arc-bottom" startOffset="50%" text-anchor="middle">DAY</textPath></text>
+          </svg>
+          <svg class="theme-word theme-word-night" viewBox="0 0 64 20" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true">
+            <defs><path id="theme-night-arc-top" d="M -4 46 A 36 36 0 0 1 68 46"/></defs>
+            <defs><path id="theme-night-arc-bottom" d="M -4 -26 A 36 36 0 0 0 68 -26"/></defs>
+            <text class="theme-word-text theme-word-top" dy="2"><textPath href="#theme-night-arc-top" xlink:href="#theme-night-arc-top" startOffset="50%" text-anchor="middle">NIGHT</textPath></text>
+            <text class="theme-word-text theme-word-bottom" dy="4"><textPath href="#theme-night-arc-bottom" xlink:href="#theme-night-arc-bottom" startOffset="50%" text-anchor="middle">NIGHT</textPath></text>
+          </svg>
+          <span class="theme-option theme-option-day"><svg class="icon-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><line x1="13.8" y1="8" x2="15.2" y2="8"/><line x1="2.2" y1="8" x2="0.8" y2="8"/><line x1="8" y1="2.2" x2="8" y2="0.8"/><line x1="8" y1="13.8" x2="8" y2="15.2"/><line x1="12.1" y1="3.9" x2="13.1" y2="2.9"/><line x1="3.9" y1="12.1" x2="2.9" y2="13.1"/><line x1="12.1" y1="12.1" x2="13.1" y2="13.1"/><line x1="3.9" y1="3.9" x2="2.9" y2="2.9"/></g></svg></span>
+          <span class="theme-option theme-option-night"><svg class="icon-moon" viewBox="0 0 16 16"><path fill="currentColor" d="M9.608 3.264A5 5 0 1 0 9.608 12.736A4.8 4.8 0 0 1 9.608 3.264Z"/></svg></span>
+        </span>
+      </button>
+    </div>
+    <div class="compass-rose" id="compass-rose" role="img" aria-label="Compass rose: South is up, North is down, East is left, West is right">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+        <circle cx="100" cy="100" r="60" class="cr-ring-outer"/>
+        <circle cx="100" cy="100" r="54" class="cr-ring-inner"/>
+        <line x1="149.889" y1="120.665" x2="155.433" y2="122.961" class="cr-tick" stroke-width="0.8"/>
+        <line x1="138.184" y1="138.184" x2="142.426" y2="142.426" class="cr-tick" stroke-width="1.0"/>
+        <line x1="120.665" y1="149.889" x2="122.961" y2="155.433" class="cr-tick" stroke-width="0.8"/>
+        <line x1="79.335" y1="149.889" x2="77.039" y2="155.433" class="cr-tick" stroke-width="0.8"/>
+        <line x1="61.816" y1="138.184" x2="57.574" y2="142.426" class="cr-tick" stroke-width="1.0"/>
+        <line x1="50.111" y1="120.665" x2="44.567" y2="122.961" class="cr-tick" stroke-width="0.8"/>
+        <line x1="50.111" y1="79.335" x2="44.567" y2="77.039" class="cr-tick" stroke-width="0.8"/>
+        <line x1="61.816" y1="61.816" x2="57.574" y2="57.574" class="cr-tick" stroke-width="1.0"/>
+        <line x1="79.335" y1="50.111" x2="77.039" y2="44.567" class="cr-tick" stroke-width="0.8"/>
+        <line x1="120.665" y1="50.111" x2="122.961" y2="44.567" class="cr-tick" stroke-width="0.8"/>
+        <line x1="138.184" y1="61.816" x2="142.426" y2="57.574" class="cr-tick" stroke-width="1.0"/>
+        <line x1="149.889" y1="79.335" x2="155.433" y2="77.039" class="cr-tick" stroke-width="0.8"/>
+        <path d="M 100.0,100.0 L 87.5,100.0 L 66.059,66.059 Z" class="cr-inter-dark"/>
+        <path d="M 100.0,100.0 L 66.059,66.059 L 100.0,87.5 Z" class="cr-inter-light"/>
+        <path d="M 100.0,100.0 L 100.0,87.5 L 133.941,66.059 Z" class="cr-inter-dark"/>
+        <path d="M 100.0,100.0 L 133.941,66.059 L 112.5,100.0 Z" class="cr-inter-light"/>
+        <path d="M 100.0,100.0 L 112.5,100.0 L 133.941,133.941 Z" class="cr-inter-dark"/>
+        <path d="M 100.0,100.0 L 133.941,133.941 L 100.0,112.5 Z" class="cr-inter-light"/>
+        <path d="M 100.0,100.0 L 100.0,112.5 L 66.059,133.941 Z" class="cr-inter-dark"/>
+        <path d="M 100.0,100.0 L 66.059,133.941 L 87.5,100.0 Z" class="cr-inter-light"/>
+        <path d="M 100.0,100.0 L 110.96,110.96 L 100.0,164.0 Z" class="cr-card-dark"/>
+        <path d="M 100.0,100.0 L 100.0,164.0 L 89.04,110.96 Z" class="cr-card-light"/>
+        <path d="M 100.0,100.0 L 110.96,89.04 L 164.0,100.0 Z" class="cr-card-dark"/>
+        <path d="M 100.0,100.0 L 164.0,100.0 L 110.96,110.96 Z" class="cr-card-light"/>
+        <path d="M 100.0,100.0 L 89.04,110.96 L 36.0,100.0 Z" class="cr-card-dark"/>
+        <path d="M 100.0,100.0 L 36.0,100.0 L 89.04,89.04 Z" class="cr-card-light"/>
+        <path d="M 100.0,100.0 L 89.04,89.04 L 100.0,32.0 Z" class="cr-s-dark"/>
+        <path d="M 100.0,100.0 L 100.0,32.0 L 110.96,89.04 Z" class="cr-s-light"/>
+        <circle cx="100" cy="100" r="5.2" class="cr-center-outer"/>
+        <circle cx="100" cy="100" r="2.0" class="cr-center-inner"/>
+        <text data-cardinal="S" x="100" y="24.0" text-anchor="middle" font-family='"DejaVu Sans", system-ui, sans-serif' font-size="22" font-weight="700" class="cr-label-s">S</text>
+        <text data-cardinal="N" x="100" y="188.9" text-anchor="middle" font-family='"DejaVu Sans", system-ui, sans-serif' font-size="19" font-weight="700" class="cr-label-other">N</text>
+        <text data-cardinal="E" x="19.3" y="106.9" text-anchor="middle" font-family='"DejaVu Sans", system-ui, sans-serif' font-size="19" font-weight="700" class="cr-label-other">E</text>
+        <text data-cardinal="W" x="183.5" y="106.9" text-anchor="middle" font-family='"DejaVu Sans", system-ui, sans-serif' font-size="19" font-weight="700" class="cr-label-other">W</text>
+      </svg>
+    </div>
+    </div>
+    <div class="deg-axis deg-axis-right" id="deg-axis-right" aria-label="Right latitude degree labels"></div>
+    <div class="deg-corner" aria-hidden="true"></div>
+    <div class="deg-axis deg-axis-bottom" id="deg-axis-bottom" aria-label="Bottom longitude degree labels"></div>
+    <div class="deg-corner" aria-hidden="true"></div>
+    <div class="draft-watermark" aria-hidden="true">DRAFT</div>
+  </div>
+  <div class="map-legend" id="map-legend">
+    <div class="map-legend-row"><span class="swatch-slot"><span class="swatch-line swatch-solid"></span></span><span>International boundary</span></div>
+    <div class="map-legend-row"><span class="swatch-slot"><span class="swatch-line swatch-disputed"></span></span><span>Disputed / Line of Control</span></div>
+    <div class="map-legend-row"><span class="swatch-slot"><span class="swatch-line swatch-dotted"></span></span><span>Undetermined / maritime border</span></div>
+    <div class="map-legend-row"><span class="swatch-slot"><span class="swatch-ndlsa"></span></span><span>Non-determined legal status area</span></div>
+    <div class="map-legend-row"><span class="swatch-slot"><span class="swatch-line swatch-subdiv"></span></span><span>Subnational division (Admin-1)</span></div>
+    <div class="map-legend-row"><span class="swatch-slot"><span class="swatch-capital"></span></span><span>National capital</span></div>
+    <div class="map-legend-row"><span class="swatch-slot"><span class="swatch-city"></span></span><span>Major city</span></div>
+    <div class="map-legend-row"><span class="swatch-slot"><span class="swatch-italic">Italic</span></span><span>Subnational division, disputed area, or Antarctica</span></div>
+    <a class="map-legend-src" id="data-source-link" href="https://services.arcgis.com/iQ1dY19aHwbSDYIF/ArcGIS/rest/services/WB_GAD_Medium_Resolution/FeatureServer" target="_blank" rel="noopener noreferrer">Data: World Bank Official Boundaries (CC BY 4.0)</a>
+  </div>
+  <div class="tooltip" id="tooltip"></div>
+
+  <script src="vendor/ol.js"></script>
+  <script src="data/extent.js"></script>
+  <script src="data/graticules.js"></script>
+  <script src="data/countries.js"></script>
+  <script src="data/disputed.js"></script>
+  <script src="data/subdivisions_lines.js"></script>
+  <script src="data/adm0_boundaries.js"></script>
+  <script src="data/subdivision_labels.js"></script>
+  <script src="data/places.js"></script>
+  <script>
+  (async () => {
+    const THEME_COOKIE = 'south_up_theme';
+    const readThemeCookie = () => {
+      try {
+        const match = document.cookie.match(
+          new RegExp('(?:^|; )' + THEME_COOKIE + '=([^;]*)'));
+        return match ? decodeURIComponent(match[1]) : '';
+      } catch (err) {
+        return '';
+      }
+    };
+    const writeThemeCookie = (mode) => {
+      try {
+        document.cookie = THEME_COOKIE + '=' +
+          (mode === 'dark' ? 'night' : 'day') +
+          '; Path=/; Max-Age=31536000; SameSite=Lax';
+      } catch (err) {
+        // file:// and some privacy modes do not allow cookies.
+      }
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedTheme = (params.get('theme') || '').toLowerCase();
+    const savedTheme = readThemeCookie();
+    let currentTheme = requestedTheme === 'dark' || requestedTheme === 'night'
+      ? 'dark'
+      : requestedTheme === 'light' || requestedTheme === 'day'
+        ? 'light'
+        : savedTheme === 'night' ? 'dark' : 'light';
+
+    const DARK_PALETTE = [
+      '#8c4630', '#2b6e4e', '#82345c', '#7f6a20', '#4d468c', '#1e6c6e', '#7a542e'
+    ];
+    const LIGHT_LABEL_PALETTE = [
+      '#7a3b10', '#245318', '#6b224e', '#664e06', '#3c2f70', '#165246', '#5c3f1c'
+    ];
+    const DARK_LABEL_PALETTE = [
+      '#ffdcc2', '#ccf5c4', '#f5cde6', '#faec9e', '#ddd6ff', '#b8f2e6', '#f2e0c4'
+    ];
+
+    const createDisputedPattern = (bgHex, stripeRgba) => {
+      const c = document.createElement('canvas');
+      c.width = 8;
+      c.height = 8;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 8, 8);
+      ctx.strokeStyle = stripeRgba;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-2, 6);
+      ctx.lineTo(6, -2);
+      ctx.moveTo(2, 10);
+      ctx.lineTo(10, 2);
+      ctx.stroke();
+      return ctx.createPattern(c, 'repeat');
+    };
+
+    const buildThemeResources = (mode) => {
+      const dark = mode === 'dark';
+      const solidColor = dark ? '#cbd5e1' : '#3d3428';
+      const disputedLineColor = dark ? '#ff5c5c' : '#b22222';      // Exclusive RED: Disputed / LoC borders only
+      const undeterminedLineColor = dark ? '#38bdf8' : '#1d6fa5';  // Cobalt/sky blue: Undetermined / maritime
+      const ndlsaAccentColor = dark ? '#f59e0b' : '#b45309';       // Amber/gold: NDLSA hatch & outline
+      return {
+        graticule: new ol.style.Style({
+          stroke: new ol.style.Stroke({
+            color: dark ? 'rgba(148, 163, 184, 0.34)' : 'rgba(70, 90, 110, 0.38)',
+            width: 0.65,
+            lineDash: [3, 3]
+          })
+        }),
+        graticule5: new ol.style.Style({
+          stroke: new ol.style.Stroke({
+            color: dark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(70, 90, 110, 0.24)',
+            width: 0.45
+          })
+        }),
+        graticule1: new ol.style.Style({
+          stroke: new ol.style.Stroke({
+            color: dark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(70, 90, 110, 0.18)',
+            width: 0.35
+          })
+        }),
+        countryStroke: new ol.style.Stroke({ color: dark ? '#9aa8bc' : '#6b5e4c', width: 0.6 }),
+        countryStyleCache: new Map(),
+        antarctica: new ol.style.Style({
+          fill: new ol.style.Fill({ color: dark ? '#2d3c54' : '#e1e7f0' }),
+          stroke: new ol.style.Stroke({ color: dark ? '#748aa8' : '#6b7280', width: 0.7 })
+        }),
+        ndlsa: new ol.style.Style({
+          fill: new ol.style.Fill({
+            color: createDisputedPattern(
+              dark ? '#302617' : '#f5eedc',
+              dark ? 'rgba(245, 158, 11, 0.85)' : 'rgba(180, 83, 9, 0.78)'
+            )
+          }),
+          stroke: new ol.style.Stroke({ color: ndlsaAccentColor, width: 0.95, lineDash: [4, 2.5] })
+        }),
+        adm0Bdy: {
+          'Solid': new ol.style.Style({ stroke: new ol.style.Stroke({ color: solidColor, width: 1.1 }) }),
+          'Tightly Dashed': new ol.style.Style({ stroke: new ol.style.Stroke({ color: disputedLineColor, width: 1.35, lineDash: [4, 2.5] }) }),
+          'Dashed': new ol.style.Style({ stroke: new ol.style.Stroke({ color: disputedLineColor, width: 1.35, lineDash: [7, 4] }) }),
+          'Dotted': new ol.style.Style({ stroke: new ol.style.Stroke({ color: undeterminedLineColor, width: 1.55, lineDash: [1.5, 4] }) })
+        },
+        subdivWorld: new ol.style.Style({
+          stroke: new ol.style.Stroke({
+            color: dark ? 'rgba(148, 163, 184, 0.45)' : 'rgba(74, 63, 49, 0.50)',
+            width: 0.55,
+            lineDash: [3, 2]
+          })
+        }),
+        subdivZoom: new ol.style.Style({
+          stroke: new ol.style.Stroke({
+            color: dark ? 'rgba(148, 163, 184, 0.68)' : 'rgba(74, 63, 49, 0.68)',
+            width: 0.85,
+            lineDash: [4, 2.5]
+          })
+        }),
+        textFillCache: new Map(),
+        countryTextFill: new ol.style.Fill({ color: dark ? '#f8fafc' : '#1f1a14' }),
+        countryTextStroke: new ol.style.Stroke({ color: dark ? 'rgba(11, 18, 32, 0.92)' : 'rgba(255, 255, 255, 0.90)', width: 2.6 }),
+        antarcticaTextFill: new ol.style.Fill({ color: dark ? '#cbd5e1' : '#475569' }),
+        antarcticaTextStroke: new ol.style.Stroke({ color: dark ? 'rgba(11, 18, 32, 0.92)' : 'rgba(255, 255, 255, 0.90)', width: 2.8 }),
+        disputedTextFill: new ol.style.Fill({ color: dark ? '#fbbf24' : '#92400e' }),
+        disputedTextStroke: new ol.style.Stroke({ color: dark ? 'rgba(11, 18, 32, 0.92)' : 'rgba(255, 255, 255, 0.90)', width: 2.4 }),
+        subdivTextFill: new ol.style.Fill({ color: dark ? '#cbd5e1' : '#4f4437' }),
+        subdivTextStroke: new ol.style.Stroke({ color: dark ? 'rgba(11, 18, 32, 0.88)' : 'rgba(255, 255, 255, 0.85)', width: 2.0 }),
+        capitalSquareOnly: new ol.style.Style({
+          image: new ol.style.RegularShape({
+            points: 4,
+            radius: 2.6,
+            angle: Math.PI / 4,
+            fill: new ol.style.Fill({ color: dark ? '#f1f5f9' : '#2b2620' }),
+            stroke: new ol.style.Stroke({ color: dark ? '#0e1726' : '#ffffff', width: 0.7 })
+          })
+        }),
+        capitalSquareImage: new ol.style.RegularShape({
+          points: 4,
+          radius: 3.4,
+          angle: Math.PI / 4,
+          fill: new ol.style.Fill({ color: dark ? '#f1f5f9' : '#263238' }),
+          stroke: new ol.style.Stroke({ color: dark ? '#0e1726' : '#ffffff', width: 0.85 })
+        }),
+        placeDotOnly: new ol.style.Style({
+          image: new ol.style.Circle({
+            radius: 1.6,
+            fill: new ol.style.Fill({ color: dark ? '#f1f5f9' : '#2b2620' })
+          })
+        }),
+        placeDotImage: new ol.style.Circle({
+          radius: 2.2,
+          fill: new ol.style.Fill({ color: dark ? '#f1f5f9' : '#263238' }),
+          stroke: new ol.style.Stroke({ color: dark ? '#0e1726' : '#ffffff', width: 0.8 })
+        }),
+        placeTextFill: new ol.style.Fill({ color: dark ? '#e2e8f0' : '#263238' }),
+        placeTextStroke: new ol.style.Stroke({ color: dark ? 'rgba(11, 18, 32, 0.92)' : 'rgba(255, 255, 255, 0.90)', width: 2.2 }),
+        subdivLabelStyleCache: new WeakMap(),
+        countryLabelStyleCaches: [new WeakMap(), new WeakMap(), new WeakMap()],
+        disputedLabelStyleCache: new WeakMap(),
+        placeLabelStyleCache: new WeakMap()
+      };
+    };
+
+    const THEME_RES = { light: null, dark: null };
+    const getRes = () => {
+      if (!THEME_RES[currentTheme]) {
+        THEME_RES[currentTheme] = buildThemeResources(currentTheme);
+      }
+      return THEME_RES[currentTheme];
+    };
+
+    const CLOUDFLARE_DATA_MANIFEST = null;
+    const preloadedData = window.__SOUTH_UP_DATA__ || {};
+    if (CLOUDFLARE_DATA_MANIFEST && CLOUDFLARE_DATA_MANIFEST.overview) {
+      const ovResp = await fetch(CLOUDFLARE_DATA_MANIFEST.overview, { mode: 'cors', credentials: 'same-origin' });
+      if (!ovResp.ok) {
+        throw new Error(`Failed to load overview bundle: HTTP ${ovResp.status}`);
+      }
+      const ovData = await ovResp.json();
+      Object.assign(preloadedData, ovData);
+    }
+    const extent = Array.isArray(preloadedData.extent)
+      ? preloadedData.extent
+      : await (await fetch('data/extent.json')).json();
+    const projection = new ol.proj.Projection({
+      code: 'SU-GP',
+      units: 'm',
+      extent,
+      global: true
+    });
+    ol.proj.addProjection(projection);
+    const worldMinX = extent[0];
+    const worldMaxX = extent[2];
+    const worldW = worldMaxX - worldMinX;
+
+    const geojsonFormat = new ol.format.GeoJSON({
+      dataProjection: projection,
+      featureProjection: projection
+    });
+
+    const createVectorSource = (key) => {
+      const payload = preloadedData[key];
+      if (payload) {
+        return new ol.source.Vector({
+          features: geojsonFormat.readFeatures(payload),
+          wrapX: true
+        });
+      }
+      return new ol.source.Vector({
+        url: `data/${key}.geojson`,
+        format: geojsonFormat,
+        wrapX: true
+      });
+    };
+
+    const getCountryHex = (feature) => {
+      if (currentTheme === 'dark') {
+        const darkHex = feature.get('MAP_COLOR_HEX_DARK');
+        if (darkHex) return darkHex;
+        const cid = feature.get('MAP_COLOR_ID');
+        return typeof cid === 'number' ? (DARK_PALETTE[cid % DARK_PALETTE.length]) : '#403c5e';
+      }
+      return feature.get('MAP_COLOR_HEX') || '#e7dcc4';
+    };
+
+    const countryStyle = (feature) => {
+      const r = getRes();
+      const hex = getCountryHex(feature);
+      let style = r.countryStyleCache.get(hex);
+      if (!style) {
+        style = new ol.style.Style({
+          fill: new ol.style.Fill({ color: hex }),
+          stroke: r.countryStroke
+        });
+        r.countryStyleCache.set(hex, style);
+      }
+      return style;
+    };
+
+    const graticuleStyle = () => getRes().graticule;
+    const graticule5Style = () => getRes().graticule5;
+    const graticule1Style = () => getRes().graticule1;
+    const disputedStyle = (feature) =>
+      feature.get('IS_ANTARCTICA') === 1 ? getRes().antarctica : getRes().ndlsa;
+    const adm0BoundaryStyle = (feature) => {
+      const b = getRes().adm0Bdy;
+      return b[feature.get('WB_STYLE')] || b['Solid'];
+    };
+    const subdivisionLineStyle = (_feature, resolution) =>
+      resolution > 8000 ? getRes().subdivWorld : getRes().subdivZoom;
+
+    const SUBDIVISION_FONT_SIZE_PX = 8.5;
+    const maxSubdivisionRankForResolution = (resolution) => {
+      if (resolution > 14000) return 1;
+      if (resolution > 8500) return 2;
+      if (resolution > 4500) return 4;
+      if (resolution > 2200) return 5;
+      return 10;
+    };
+    const subdivisionLabelStyle = (feature, resolution) => {
+      const rank = feature.get('scalerank');
+      const numericRank = typeof rank === 'number' ? rank : 6;
+      if (numericRank > maxSubdivisionRankForResolution(resolution)) return null;
+      const r = getRes();
+      let cached = r.subdivLabelStyleCache.get(feature);
+      if (cached !== undefined) return cached;
+      const name = feature.get('name') || '';
+      if (!name) {
+        r.subdivLabelStyleCache.set(feature, null);
+        return null;
+      }
+      cached = new ol.style.Style({
+        zIndex: 30 - numericRank,
+        text: new ol.style.Text({
+          text: name,
+          font: `italic 400 ${SUBDIVISION_FONT_SIZE_PX}px "DejaVu Sans", system-ui, sans-serif`,
+          fill: r.subdivTextFill,
+          stroke: r.subdivTextStroke,
+          padding: [1, 2, 1, 2],
+          rotateWithView: false
+        })
+      });
+      r.subdivLabelStyleCache.set(feature, cached);
+      return cached;
+    };
+
+    const interiorPointCache = new WeakMap();
+    const getLargestInteriorPoint = (feature) => {
+      let pt = interiorPointCache.get(feature);
+      if (pt !== undefined) return pt;
+      const bakedAnchor = feature.get('LABEL_ANCHOR');
+      if (Array.isArray(bakedAnchor) && bakedAnchor.length >= 2) {
+        pt = new ol.geom.Point([bakedAnchor[0], bakedAnchor[1]]);
+        interiorPointCache.set(feature, pt);
+        return pt;
+      }
+      const geom = feature.getGeometry();
+      if (!geom) {
+        interiorPointCache.set(feature, null);
+        return null;
+      }
+      const gtype = geom.getType();
+      let poly = null;
+      if (gtype === 'Polygon') {
+        poly = geom;
+      } else if (gtype === 'MultiPolygon') {
+        let bestArea = -1;
+        for (const p of geom.getPolygons()) {
+          const area = p.getArea();
+          if (area > bestArea) {
+            bestArea = area;
+            poly = p;
+          }
+        }
+      }
+      pt = poly ? poly.getInteriorPoint() : null;
+      interiorPointCache.set(feature, pt);
+      return pt;
+    };
+
+    const getCachedTextFill = (res, hex) => {
+      let fill = res.textFillCache.get(hex);
+      if (!fill) {
+        fill = new ol.style.Fill({ color: hex });
+        res.textFillCache.set(hex, fill);
+      }
+      return fill;
+    };
+
+    const getCountryLabelFill = (feature, res) => {
+      const bakedHex = currentTheme === 'dark'
+        ? feature.get('LABEL_COLOR_DARK')
+        : feature.get('LABEL_COLOR_LIGHT');
+      if (bakedHex) return getCachedTextFill(res, bakedHex);
+      const cid = feature.get('MAP_COLOR_ID');
+      if (typeof cid === 'number') {
+        const pal = currentTheme === 'dark' ? DARK_LABEL_PALETTE : LIGHT_LABEL_PALETTE;
+        return getCachedTextFill(res, pal[cid % pal.length]);
+      }
+      return res.countryTextFill;
+    };
+
+    const isCountryVisibleAtResolution = (feature, tier, resolution) => {
+      const isPrimary = feature.get('IS_PRIMARY_ADMIN');
+      if (isPrimary === 0 && resolution > 2500) return false;
+      const isTerritory = feature.get('IS_TERRITORY') === 1;
+      const isIsolated = feature.get('IS_ISOLATED') === 1;
+      const area = Number(feature.get('AREA_DEG2') || 0);
+      if (tier <= 2) return true;
+      if (tier === 3) return isTerritory ? resolution <= 20000 : true;
+      if (tier === 4) return resolution <= 11500;
+      if (isIsolated) return resolution <= 11000;
+      if (!isTerritory) return resolution <= 5500;
+      return area >= 0.05 ? resolution <= 4500 : resolution <= 3500;
+    };
+
+    const countryFontSizeForTier = (tier, isTerritory, resolution) => {
+      const isWorldOverview = resolution > 16000;
+      if (isTerritory) {
+        if (tier <= 1) return isWorldOverview ? 12.5 : 13.5;
+        if (tier === 2) return isWorldOverview ? 11.5 : 12.5;
+        if (tier === 3) return isWorldOverview ? 10.5 : 11.5;
+        if (tier === 4) return 11;
+        return 10.5;
+      }
+      if (tier <= 1) return isWorldOverview ? 15 : 16;
+      if (tier === 2) return isWorldOverview ? 11 : 14;
+      if (tier === 3) return isWorldOverview ? 10.5 : 12.5;
+      if (tier === 4) return 11.5;
+      return 10.5;
+    };
+
+    const countryLabelStyle = (feature, resolution) => {
+      const rawTier = feature.get('LABEL_TIER');
+      const tier = typeof rawTier === 'number' ? rawTier : 5;
+      if (!isCountryVisibleAtResolution(feature, tier, resolution)) return null;
+
+      const r = getRes();
+      const bucket = resolution > 16000 ? 0 : (resolution > 14000 ? 1 : 2);
+      const cache = r.countryLabelStyleCaches[bucket];
+      let cached = cache.get(feature);
+      if (cached !== undefined) return cached;
+
+      const worldCompact = feature.get('LABEL_TEXT_WORLD');
+      const labelText = (resolution > 14000 && worldCompact)
+        ? worldCompact
+        : (feature.get('LABEL_TEXT') || feature.get('DISPLAY_NAME') || feature.get('NAME') || '');
+      if (!labelText) {
+        cache.set(feature, null);
+        return null;
+      }
+
+      const labelPoint = getLargestInteriorPoint(feature);
+      if (!labelPoint) {
+        cache.set(feature, null);
+        return null;
+      }
+
+      const isTerritory = feature.get('IS_TERRITORY') === 1;
+      const area = Number(feature.get('AREA_DEG2') || 0);
+      const fontSizePx = countryFontSizeForTier(tier, isTerritory, resolution);
+      const fontWeight = isTerritory ? 600 : 700;
+      const tierPriority = (6 - tier) * 1000 - (isTerritory ? 350 : 0) + Math.min(999, Math.round(area));
+
+      cached = new ol.style.Style({
+        geometry: labelPoint,
+        zIndex: tierPriority,
+        text: new ol.style.Text({
+          text: labelText,
+          font: `${fontWeight} ${fontSizePx}px "DejaVu Sans", system-ui, sans-serif`,
+          textAlign: 'center',
+          fill: getCountryLabelFill(feature, r),
+          stroke: r.countryTextStroke,
+          padding: resolution > 16000 ? [0, 0, 0, 0] : [1, 2, 1, 2],
+          overflow: true,
+          rotateWithView: false
+        })
+      });
+      cache.set(feature, cached);
+      return cached;
+    };
+
+    const ANTARCTICA_EAST_ANCHOR = [-8500000, 8450000];
+    const antarcticaAnchorCache = new WeakMap();
+    const getAntarcticaLabelPoint = (feature) => {
+      let pt = antarcticaAnchorCache.get(feature);
+      if (pt !== undefined) return pt;
+      const geom = feature.getGeometry();
+      if (geom && geom.intersectsCoordinate(ANTARCTICA_EAST_ANCHOR)) {
+        pt = new ol.geom.Point(ANTARCTICA_EAST_ANCHOR);
+      } else {
+        pt = getLargestInteriorPoint(feature);
+      }
+      antarcticaAnchorCache.set(feature, pt);
+      return pt;
+    };
+
+    const disputedLabelStyle = (feature, resolution) => {
+      const isAnt = feature.get('IS_ANTARCTICA') === 1;
+      const area = Number(feature.get('AREA_DEG2') || 0);
+      if (!isAnt && resolution > 9000 && area < 3.0) return null;
+      if (!isAnt && resolution > 4500 && area < 0.8) return null;
+      if (!isAnt && resolution > 2000 && area < 0.5) return null;
+      const r = getRes();
+      let cached = r.disputedLabelStyleCache.get(feature);
+      if (cached !== undefined) return cached;
+      const labelText = feature.get('LABEL_TEXT') || feature.get('DISPLAY_NAME') || feature.get('NAME') || '';
+      if (!labelText) {
+        r.disputedLabelStyleCache.set(feature, null);
+        return null;
+      }
+      const labelPoint = isAnt ? getAntarcticaLabelPoint(feature) : getLargestInteriorPoint(feature);
+      if (!labelPoint) {
+        r.disputedLabelStyleCache.set(feature, null);
+        return null;
+      }
+      if (isAnt) {
+        const antHex = currentTheme === 'dark'
+          ? feature.get('LABEL_COLOR_DARK')
+          : feature.get('LABEL_COLOR_LIGHT');
+        cached = new ol.style.Style({
+          geometry: labelPoint,
+          zIndex: 4950,
+          text: new ol.style.Text({
+            text: labelText,
+            font: 'italic 700 15.5px "DejaVu Sans", system-ui, sans-serif',
+            textAlign: 'center',
+            fill: antHex ? getCachedTextFill(r, antHex) : r.antarcticaTextFill,
+            stroke: r.antarcticaTextStroke,
+            padding: [2, 4, 2, 4],
+            overflow: true,
+            rotateWithView: false
+          })
+        });
+      } else {
+        cached = new ol.style.Style({
+          geometry: labelPoint,
+          zIndex: 750,
+          text: new ol.style.Text({
+            text: labelText,
+            font: 'italic 400 9.5px "DejaVu Sans", system-ui, sans-serif',
+            textAlign: 'center',
+            fill: r.disputedTextFill,
+            stroke: r.disputedTextStroke,
+            padding: [1, 2, 1, 2],
+            overflow: true,
+            rotateWithView: false
+          })
+        });
+      }
+      r.disputedLabelStyleCache.set(feature, cached);
+      return cached;
+    };
+
+    const CITY_FONT_SIZE_PX = 9.5;
+    const maxRankForResolution = (resolution) => {
+      if (resolution > 16000) return 0;
+      if (resolution > 6000) return 1;
+      if (resolution > 2500) return 3;
+      return 10;
+    };
+    const placeStyle = (feature, resolution) => {
+      const rank = feature.get('SCALERANK');
+      const numericRank = typeof rank === 'number' ? rank : 3;
+      const isCapital = feature.get('WB_CITY_CL') === 'National Capital' || numericRank === 0;
+      const maxRank = maxRankForResolution(resolution);
+      const r = getRes();
+      if (numericRank > maxRank) {
+        return resolution <= 3500 ? (isCapital ? r.capitalSquareOnly : r.placeDotOnly) : null;
+      }
+      if (resolution > 16000) {
+        const rankMax = Number(feature.get('RANK_MAX') || 0);
+        if (rankMax < 13) return null;
+      }
+      let cached = r.placeLabelStyleCache.get(feature);
+      if (cached !== undefined) return cached;
+      const label = feature.get('NAME') || '';
+      cached = new ol.style.Style({
+        image: isCapital ? r.capitalSquareImage : r.placeDotImage,
+        text: new ol.style.Text({
+          text: label,
+          font: `400 ${CITY_FONT_SIZE_PX}px "DejaVu Sans", system-ui, sans-serif`,
+          offsetY: -8,
+          fill: r.placeTextFill,
+          stroke: r.placeTextStroke,
+          padding: [1, 2, 1, 2],
+          rotateWithView: false
+        })
+      });
+      r.placeLabelStyleCache.set(feature, cached);
+      return cached;
+    };
+
+    // Exact WGS84 south-up Gall-Peters (+proj=cea +lon_0=11.5 +lat_ts=45) projection math (< 0.05 m error)
+    // used to generate fine 5-degree and 1-degree graticule lines and border degree rulers.
+    const LON_0_DEG = 11.5;
+    const WGS84_A = 6378137.0;
+    const WGS84_F = 1.0 / 298.257223563;
+    const WGS84_E2 = 2 * WGS84_F - WGS84_F * WGS84_F;
+    const WGS84_E = Math.sqrt(WGS84_E2);
+    const GP_LAT_TS = Math.PI / 4.0;
+    const GP_K0 = Math.cos(GP_LAT_TS) / Math.sqrt(1.0 - WGS84_E2 * Math.sin(GP_LAT_TS) * Math.sin(GP_LAT_TS));
+    const wrapDlonDeg = (lonDeg) => {
+      let d = lonDeg - LON_0_DEG;
+      while (d > 180) d -= 360;
+      while (d <= -180) d += 360;
+      return d;
+    };
+    const lonToSouthUpX = (lonDeg) => -WGS84_A * GP_K0 * (wrapDlonDeg(lonDeg) * Math.PI / 180.0);
+    const latToSouthUpY = (latDeg) => {
+      const clamped = Math.max(-89.999, Math.min(89.999, latDeg));
+      const s = Math.sin(clamped * Math.PI / 180.0);
+      const q = (1.0 - WGS84_E2) * (
+        s / (1.0 - WGS84_E2 * s * s) -
+        (1.0 / (2.0 * WGS84_E)) * Math.log((1.0 - WGS84_E * s) / (1.0 + WGS84_E * s))
+      );
+      return -WGS84_A * q / (2.0 * GP_K0);
+    };
+
+    const formatDegreeLabel = (direction, degVal) => {
+      const degInt = Math.round(Number(degVal));
+      if (direction === 'meridian') {
+        if (degInt === 0) return '0°';
+        if (Math.abs(degInt) === 180) return '180°';
+        return degInt > 0 ? `${degInt}°E` : `${Math.abs(degInt)}°W`;
+      }
+      if (degInt === 0) return '0°';
+      return degInt < 0 ? `${Math.abs(degInt)}°S` : `${degInt}°N`;
+    };
+
+    const buildFineGraticuleTier = (stepDeg, excludeMultipleDeg, segmentDeg) => {
+      const features = [];
+      const meridians = [];
+      const parallels = [];
+      const minX = extent[0];
+      const minY = extent[1];
+      const maxX = extent[2];
+      const maxY = extent[3];
+
+      const yBreaks = [minY];
+      for (let lat = 90 - segmentDeg; lat > -90; lat -= segmentDeg) {
+        const y = latToSouthUpY(lat);
+        if (y > minY && y < maxY) yBreaks.push(y);
+      }
+      yBreaks.push(maxY);
+
+      const xBreaks = [];
+      const xSpan = maxX - minX;
+      const xSteps = Math.max(1, Math.round(360 / segmentDeg));
+      for (let i = 0; i <= xSteps; i += 1) {
+        xBreaks.push(minX + (xSpan * i) / xSteps);
+      }
+
+      for (let lon = -180 + stepDeg; lon <= 180; lon += stepDeg) {
+        if (lon % excludeMultipleDeg === 0) continue;
+        const x = lonToSouthUpX(lon);
+        meridians.push({ deg: lon, x, label: formatDegreeLabel('meridian', lon), step: stepDeg });
+        for (let i = 0; i < yBreaks.length - 1; i += 1) {
+          features.push(new ol.Feature({
+            geometry: new ol.geom.LineString([[x, yBreaks[i]], [x, yBreaks[i + 1]]]),
+            direction: 'meridian',
+            degrees: lon,
+            step: stepDeg
+          }));
+        }
+      }
+      const maxLat = 90 - stepDeg;
+      for (let lat = -maxLat; lat <= maxLat; lat += stepDeg) {
+        if (lat % excludeMultipleDeg === 0) continue;
+        const y = latToSouthUpY(lat);
+        parallels.push({ deg: lat, y, label: formatDegreeLabel('parallel', lat), step: stepDeg });
+        for (let i = 0; i < xBreaks.length - 1; i += 1) {
+          features.push(new ol.Feature({
+            geometry: new ol.geom.LineString([[xBreaks[i], y], [xBreaks[i + 1], y]]),
+            direction: 'parallel',
+            degrees: lat,
+            step: stepDeg
+          }));
+        }
+      }
+      meridians.sort((a, b) => a.x - b.x);
+      parallels.sort((a, b) => a.deg - b.deg);
+      return { source: new ol.source.Vector({ features, wrapX: true }), meridians, parallels };
+    };
+
+    const fine5Tier = buildFineGraticuleTier(5, 15, 30);
+    const fine1Tier = buildFineGraticuleTier(1, 5, 15);
+
+    const FINE_5_FADE_START = 10500;
+    const FINE_5_FADE_END = 5500;
+    const FINE_1_FADE_START = 2600;
+    const FINE_1_FADE_END = 1200;
+
+    const smoothstepFade = (resolution, startRes, endRes) => {
+      if (!Number.isFinite(resolution) || resolution >= startRes) return 0;
+      if (resolution <= endRes) return 1;
+      const t = (startRes - resolution) / (startRes - endRes);
+      return t * t * (3 - 2 * t);
+    };
+
+    const VECTOR_RENDER_BUFFER = 160;
+    const graticulesSource = createVectorSource('graticules');
+    const graticulesLayer = new ol.layer.Vector({
+      properties: { id: 'graticules' },
+      source: graticulesSource,
+      style: graticuleStyle,
+      renderBuffer: VECTOR_RENDER_BUFFER,
+      updateWhileInteracting: true,
+      updateWhileAnimating: true
+    });
+
+    const graticulesFine5Layer = new ol.layer.Vector({
+      properties: { id: 'graticules_5' },
+      source: fine5Tier.source,
+      style: graticule5Style,
+      opacity: 0,
+      visible: false,
+      renderBuffer: VECTOR_RENDER_BUFFER,
+      updateWhileInteracting: true,
+      updateWhileAnimating: true
+    });
+
+    const graticulesFine1Layer = new ol.layer.Vector({
+      properties: { id: 'graticules_1' },
+      source: fine1Tier.source,
+      style: graticule1Style,
+      opacity: 0,
+      visible: false,
+      renderBuffer: VECTOR_RENDER_BUFFER,
+      updateWhileInteracting: true,
+      updateWhileAnimating: true
+    });
+
+    const countriesSource = createVectorSource('countries');
+    let activeCountriesSource = countriesSource;
+    const countriesLayer = new ol.layer.Vector({
+      properties: { id: 'countries' },
+      source: countriesSource,
+      style: countryStyle,
+      renderBuffer: VECTOR_RENDER_BUFFER,
+      updateWhileInteracting: true,
+      updateWhileAnimating: true
+    });
+
+    const disputedSource = createVectorSource('disputed');
+    let activeDisputedSource = disputedSource;
+    const disputedLayer = new ol.layer.Vector({
+      properties: { id: 'disputed' },
+      source: disputedSource,
+      style: disputedStyle,
+      renderBuffer: VECTOR_RENDER_BUFFER,
+      updateWhileInteracting: true,
+      updateWhileAnimating: true
+    });
+
+    const subdivisionsLinesSource = createVectorSource('subdivisions_lines');
+    const subdivisionsLinesLayer = new ol.layer.Vector({
+      properties: { id: 'subdivisions_lines' },
+      source: subdivisionsLinesSource,
+      style: subdivisionLineStyle,
+      renderBuffer: VECTOR_RENDER_BUFFER,
+      updateWhileInteracting: true,
+      updateWhileAnimating: true
+    });
+
+    const adm0BoundariesSource = createVectorSource('adm0_boundaries');
+    const adm0BoundariesLayer = new ol.layer.Vector({
+      properties: { id: 'adm0_boundaries' },
+      source: adm0BoundariesSource,
+      style: adm0BoundaryStyle,
+      renderBuffer: VECTOR_RENDER_BUFFER,
+      updateWhileInteracting: true,
+      updateWhileAnimating: true
+    });
+
+    const subdivisionLabelsLayer = new ol.layer.Vector({
+      properties: { id: 'subdivision_labels' },
+      source: createVectorSource('subdivision_labels'),
+      declutter: true,
+      style: subdivisionLabelStyle,
+      updateWhileInteracting: true,
+      updateWhileAnimating: true
+    });
+
+    const placesLayer = new ol.layer.Vector({
+      properties: { id: 'places' },
+      source: createVectorSource('places'),
+      declutter: true,
+      style: placeStyle,
+      updateWhileInteracting: true,
+      updateWhileAnimating: true
+    });
+
+    const disputedLabelsLayer = new ol.layer.Vector({
+      properties: { id: 'disputed_labels' },
+      source: disputedSource,
+      declutter: true,
+      style: disputedLabelStyle,
+      updateWhileInteracting: true,
+      updateWhileAnimating: true
+    });
+
+    const countryLabelsLayer = new ol.layer.Vector({
+      properties: { id: 'country_labels' },
+      source: countriesSource,
+      declutter: true,
+      style: countryLabelStyle,
+      updateWhileInteracting: true,
+      updateWhileAnimating: true
+    });
+
+    const LOD_PREFETCH_RESOLUTION = 12000;
+    const LOD_FULL_RESOLUTION = 6500;
+    const lodEntries = {
+      countries: {
+        overview: countriesSource,
+        full: null,
+        apply: (src) => {
+          activeCountriesSource = src;
+          countriesLayer.setSource(src);
+          countryLabelsLayer.setSource(src);
+        }
+      },
+      disputed: {
+        overview: disputedSource,
+        full: null,
+        apply: (src) => {
+          activeDisputedSource = src;
+          disputedLayer.setSource(src);
+          disputedLabelsLayer.setSource(src);
+        }
+      },
+      adm0_boundaries: {
+        overview: adm0BoundariesSource,
+        full: null,
+        apply: (src) => { adm0BoundariesLayer.setSource(src); }
+      },
+      subdivisions_lines: {
+        overview: subdivisionsLinesSource,
+        full: null,
+        apply: (src) => { subdivisionsLinesLayer.setSource(src); }
+      }
+    };
+    let fullDetailRequested = false;
+    let currentLodMode = 'overview';
+
+    const syncLodForResolution = (resolution) => {
+      if (!CLOUDFLARE_DATA_MANIFEST || !CLOUDFLARE_DATA_MANIFEST.full) return;
+      if (!Number.isFinite(resolution)) return;
+      if (resolution < LOD_PREFETCH_RESOLUTION && !fullDetailRequested) {
+        fullDetailRequested = true;
+        for (const [key, url] of Object.entries(CLOUDFLARE_DATA_MANIFEST.full)) {
+          const entry = lodEntries[key];
+          if (!entry || entry.full) continue;
+          fetch(url, { credentials: 'omit' })
+            .then((resp) => (resp.ok ? resp.json() : null))
+            .then((fc) => {
+              if (!fc) return;
+              entry.full = new ol.source.Vector({
+                features: geojsonFormat.readFeatures(fc),
+                wrapX: true
+              });
+              const curRes = map.getView().getResolution();
+              if (Number.isFinite(curRes) && curRes < LOD_FULL_RESOLUTION) {
+                entry.apply(entry.full);
+              }
+            })
+            .catch(() => { /* keep overview geometry if full fetch fails */ });
+        }
+      }
+      const nextMode = resolution < LOD_FULL_RESOLUTION ? 'full' : 'overview';
+      if (nextMode === currentLodMode) return;
+      currentLodMode = nextMode;
+      for (const entry of Object.values(lodEntries)) {
+        const target = nextMode === 'full' && entry.full ? entry.full : entry.overview;
+        entry.apply(target);
+      }
+    };
+
+    const allStyledLayers = [
+      graticulesLayer,
+      graticulesFine5Layer,
+      graticulesFine1Layer,
+      countriesLayer,
+      disputedLayer,
+      subdivisionsLinesLayer,
+      adm0BoundariesLayer,
+      subdivisionLabelsLayer,
+      placesLayer,
+      disputedLabelsLayer,
+      countryLabelsLayer
+    ];
+
+    const map = new ol.Map({
+      target: 'map',
+      layers: [
+        countriesLayer,
+        disputedLayer,
+        graticulesLayer,
+        graticulesFine5Layer,
+        graticulesFine1Layer,
+        subdivisionsLinesLayer,
+        adm0BoundariesLayer,
+        subdivisionLabelsLayer,
+        placesLayer,
+        disputedLabelsLayer,
+        countryLabelsLayer
+      ],
+      controls: ol.control.defaults.defaults({ attribution: false }).extend([
+        new ol.control.ZoomSlider(),
+        new ol.control.ScaleLine({ units: 'metric', className: 'ol-scale-metric' }),
+        new ol.control.ScaleLine({ units: 'imperial', className: 'ol-scale-imperial' })
+      ]),
+      interactions: ol.interaction.defaults.defaults({
+        mouseWheelZoom: true,
+        altShiftDragRotate: false,
+        pinchRotate: false
+      }),
+      view: new ol.View({
+        projection,
+        enableRotation: false,
+        showFullExtent: true,
+        center: [0, 0],
+        smoothExtentConstraint: true,
+        smoothResolutionConstraint: false
+      })
+    });
+
+    const THEME_CROSSFADE_MS = 500;
+    const themeToggleBtn = document.getElementById('theme-toggle');
+    const mapContainer = document.getElementById('map');
+    let themeCrossfadeOverlay = null;
+    let themeCrossfadeAnimation = null;
+
+    const clearThemeCrossfade = () => {
+      const overlay = themeCrossfadeOverlay;
+      const animation = themeCrossfadeAnimation;
+      themeCrossfadeOverlay = null;
+      themeCrossfadeAnimation = null;
+      delete document.documentElement.dataset.themeTransition;
+      if (animation) {
+        animation.cancel();
+      }
+      if (overlay && overlay.isConnected) {
+        overlay.remove();
+      }
+    };
+
+    const captureThemeSnapshot = () => {
+      const width = mapContainer.clientWidth;
+      const height = mapContainer.clientHeight;
+      if (!width || !height) {
+        return null;
+      }
+      const dpr = window.devicePixelRatio || 1;
+      const snapshot = document.createElement('canvas');
+      snapshot.className = 'theme-crossfade-overlay';
+      snapshot.setAttribute('aria-hidden', 'true');
+      snapshot.width = Math.max(1, Math.round(width * dpr));
+      snapshot.height = Math.max(1, Math.round(height * dpr));
+      const ctx = snapshot.getContext('2d');
+      if (!ctx) {
+        return null;
+      }
+      const mapRect = mapContainer.getBoundingClientRect();
+      ctx.fillStyle = getComputedStyle(mapContainer).backgroundColor;
+      ctx.fillRect(0, 0, snapshot.width, snapshot.height);
+      for (const canvas of mapContainer.querySelectorAll('.ol-viewport canvas')) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) {
+          continue;
+        }
+        if (
+          rect.right <= mapRect.left || rect.left >= mapRect.right
+          || rect.bottom <= mapRect.top || rect.top >= mapRect.bottom
+        ) {
+          continue;
+        }
+        const dx = (rect.left - mapRect.left - mapContainer.clientLeft) * dpr;
+        const dy = (rect.top - mapRect.top - mapContainer.clientTop) * dpr;
+        ctx.drawImage(canvas, dx, dy, rect.width * dpr, rect.height * dpr);
+      }
+      return snapshot;
+    };
+
+    const applyTheme = (mode, { render = true } = {}) => {
+      currentTheme = mode === 'dark' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = currentTheme;
+      writeThemeCookie(currentTheme);
+      const isDark = currentTheme === 'dark';
+      themeToggleBtn.setAttribute('aria-pressed', String(isDark));
+      themeToggleBtn.setAttribute('aria-label', isDark ? 'Switch to day mode' : 'Switch to night mode');
+      if (render) {
+        for (const layer of allStyledLayers) {
+          layer.changed();
+        }
+        map.renderSync();
+      }
+    };
+
+    const setTheme = (mode, { animate = true } = {}) => {
+      const nextTheme = mode === 'dark' ? 'dark' : 'light';
+      if (nextTheme === currentTheme) {
+        clearThemeCrossfade();
+        applyTheme(nextTheme);
+        return;
+      }
+      if (!animate) {
+        clearThemeCrossfade();
+        applyTheme(nextTheme);
+        return;
+      }
+      clearThemeCrossfade();
+      const snapshot = captureThemeSnapshot();
+      applyTheme(nextTheme);
+      if (!snapshot || typeof snapshot.animate !== 'function') {
+        return;
+      }
+      mapContainer.appendChild(snapshot);
+      document.documentElement.dataset.themeTransition = 'true';
+      const animation = snapshot.animate(
+        [{ opacity: 1 }, { opacity: 0 }],
+        { duration: THEME_CROSSFADE_MS, easing: 'ease-in-out', fill: 'forwards' }
+      );
+      themeCrossfadeOverlay = snapshot;
+      themeCrossfadeAnimation = animation;
+      animation.addEventListener('finish', () => {
+        if (themeCrossfadeOverlay === snapshot) {
+          clearThemeCrossfade();
+        }
+      });
+    };
+
+    // Start the dial with the activated setting at the top: DAY at 0deg,
+    // NIGHT at 180deg. Suppress the transition for this initial placement.
+    let dialDegrees = currentTheme === 'dark' ? 180 : 0;
+    themeToggleBtn.classList.add('theme-no-transition');
+    themeToggleBtn.style.setProperty('--dial-rot', dialDegrees + 'deg');
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => themeToggleBtn.classList.remove('theme-no-transition'));
+    });
+    themeToggleBtn.addEventListener('click', () => {
+      dialDegrees += 180;  // always clockwise, never back
+      themeToggleBtn.style.setProperty('--dial-rot', dialDegrees + 'deg');
+      setTheme(currentTheme === 'dark' ? 'light' : 'dark', { animate: true });
+    });
+    applyTheme(currentTheme, { render: false });
+
+    const MAX_ZOOM_LEVELS = 7;
+    let lastCoverHeight = -1;
+    const applyViewportBounds = () => {
+      const size = map.getSize();
+      const view = map.getView();
+      if (!size || !size[0] || !size[1] || !view) return false;
+      if (size[1] === lastCoverHeight && Number.isFinite(view.getMinZoom())) return true;
+      lastCoverHeight = size[1];
+      // Most zoomed out = the world exactly fills the container height.
+      // Horizontal world copies wrap, so width never letterboxes.
+      const coverResolution = (extent[3] - extent[1]) / size[1];
+      const coverZoom = view.getZoomForResolution(coverResolution);
+      const prevMin = view.getMinZoom();
+      const nextMax = coverZoom + MAX_ZOOM_LEVELS;
+      if (!Number.isFinite(prevMin) || Math.abs(prevMin - coverZoom) > 1e-6) {
+        view.setMinZoom(coverZoom);
+      }
+      const prevMax = view.getMaxZoom();
+      if (!Number.isFinite(prevMax) || Math.abs(prevMax - nextMax) > 1e-6) {
+        view.setMaxZoom(nextMax);
+      }
+      return true;
+    };
+
+    const clampViewToWorld = () => {
+      const size = map.getSize();
+      const view = map.getView();
+      const center = view.getCenter();
+      const resolution = view.getResolution();
+      if (!size || !size[1] || !center || resolution === undefined) return;
+      const halfHeight = size[1] * resolution / 2;
+      const minY = extent[1] + halfHeight;
+      const maxY = extent[3] - halfHeight;
+      const y = minY > maxY
+        ? (extent[1] + extent[3]) / 2
+        : Math.min(Math.max(center[1], minY), maxY);
+      if (Math.abs(y - center[1]) > 1e-6) view.setCenter([center[0], y]);
+    };
+
+    const fitWorld = () => {
+      if (!applyViewportBounds()) return false;
+      const view = map.getView();
+      view.setZoom(view.getMinZoom());
+      clampViewToWorld();
+      return true;
+    };
+    if (!fitWorld()) {
+      map.once('change:size', fitWorld);
+    }
+    map.on('moveend', clampViewToWorld);
+    map.on('change:size', () => {
+      applyViewportBounds();
+      clampViewToWorld();
+    });
+
+    const degAxisTop = document.getElementById('deg-axis-top');
+    const degAxisBottom = document.getElementById('deg-axis-bottom');
+    const degAxisLeft = document.getElementById('deg-axis-left');
+    const degAxisRight = document.getElementById('deg-axis-right');
+    let cachedMeridians = [];
+    let cachedParallels = [];
+    let lastBorderKey = '';
+
+    const extractGraticuleIncrements = () => {
+      const feats = graticulesSource.getFeatures();
+      if (!feats || !feats.length) return false;
+      const mers = [];
+      const pars = [];
+      for (const f of feats) {
+        const dir = f.get('direction');
+        const deg = f.get('degrees');
+        const geom = f.getGeometry();
+        if (deg === undefined || deg === null || !geom) continue;
+        const first = geom.getFirstCoordinate();
+        if (!first || first.length < 2) continue;
+        if (dir === 'meridian') {
+          mers.push({ deg: Number(deg), x: first[0], label: formatDegreeLabel('meridian', deg), step: 15 });
+        } else if (dir === 'parallel') {
+          pars.push({ deg: Number(deg), y: first[1], label: formatDegreeLabel('parallel', deg), step: 15 });
+        }
+      }
+      mers.sort((a, b) => a.x - b.x);
+      pars.sort((a, b) => a.deg - b.deg);
+      cachedMeridians = mers;
+      cachedParallels = pars;
+      return mers.length > 0 && pars.length > 0;
+    };
+
+    const syncFineGraticuleOpacity = (res) => {
+      const alpha5 = smoothstepFade(res, FINE_5_FADE_START, FINE_5_FADE_END);
+      const alpha1 = smoothstepFade(res, FINE_1_FADE_START, FINE_1_FADE_END);
+      const vis5 = alpha5 > 0.005;
+      const vis1 = alpha1 > 0.005;
+      if (graticulesFine5Layer.getVisible() !== vis5) graticulesFine5Layer.setVisible(vis5);
+      if (Math.abs(graticulesFine5Layer.getOpacity() - alpha5) > 0.002) graticulesFine5Layer.setOpacity(alpha5);
+      if (graticulesFine1Layer.getVisible() !== vis1) graticulesFine1Layer.setVisible(vis1);
+      if (Math.abs(graticulesFine1Layer.getOpacity() - alpha1) > 0.002) graticulesFine1Layer.setOpacity(alpha1);
+      return { alpha5, alpha1 };
+    };
+
+    const createAxisState = (container, isHoriz) => ({
+      container,
+      isHoriz,
+      active: [],
+      pool: []
+    });
+    const axisTopState = createAxisState(degAxisTop, true);
+    const axisBottomState = createAxisState(degAxisBottom, true);
+    const axisLeftState = createAxisState(degAxisLeft, false);
+    const axisRightState = createAxisState(degAxisRight, false);
+
+    const acquireTickSlot = (state) => {
+      if (state.pool.length > 0) return state.pool.pop();
+      const el = document.createElement('span');
+      el.className = 'deg-tick';
+      const txt = document.createElement('span');
+      txt.className = 'deg-tick-text';
+      el.appendChild(txt);
+      return { el, txt, deg: '', step: '', opacity: '', label: '', tf: '', nudge: 0 };
+    };
+
+    const populateAxis = (state, items, nudgeMap) => {
+      const { container, isHoriz, active, pool } = state;
+      const needed = items.length;
+      while (active.length > needed) {
+        const slot = active.pop();
+        slot.el.remove();
+        pool.push(slot);
+      }
+      let frag = null;
+      while (active.length < needed) {
+        const slot = acquireTickSlot(state);
+        active.push(slot);
+        if (!frag) frag = document.createDocumentFragment();
+        frag.appendChild(slot.el);
+      }
+      if (frag) container.appendChild(frag);
+
+      for (let i = 0; i < needed; i += 1) {
+        const it = items[i];
+        const slot = active[i];
+        const degStr = String(Math.round(it.deg));
+        if (slot.deg !== degStr) {
+          slot.deg = degStr;
+          slot.el.dataset.deg = degStr;
+        }
+        const stepStr = String(it.step || 15);
+        if (slot.step !== stepStr) {
+          slot.step = stepStr;
+          slot.el.dataset.step = stepStr;
+        }
+        const opStr = it.opacity >= 0.999 ? '1' : it.opacity.toFixed(3);
+        if (slot.opacity !== opStr) {
+          slot.opacity = opStr;
+          slot.el.style.opacity = opStr;
+        }
+        const posStr = it.pos.toFixed(1);
+        const tf = isHoriz
+          ? `translate3d(${posStr}px,0,0) translateX(-50%)`
+          : `translate3d(0,${posStr}px,0) translateY(-50%)`;
+        if (slot.tf !== tf) {
+          slot.tf = tf;
+          slot.el.style.transform = tf;
+        }
+        if (slot.label !== it.label) {
+          slot.label = it.label;
+          slot.txt.textContent = it.label;
+        }
+        const nudge = nudgeMap ? (nudgeMap.get(it.deg) || 0) : 0;
+        if (slot.nudge !== nudge) {
+          slot.nudge = nudge;
+          slot.txt.style.transform = nudge !== 0 ? `translateY(${nudge}px)` : '';
+        }
+      }
+    };
+
+    const lowerBoundAsc = (arr, prop, target) => {
+      let lo = 0;
+      let hi = arr.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (arr[mid][prop] < target) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
+
+    const lowerBoundDesc = (arr, prop, target) => {
+      let lo = 0;
+      let hi = arr.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (arr[mid][prop] > target) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
+
+    const LON_MAJOR_STRIDES = [15, 30, 45, 60, 90, 180];
+    const LON_MIN_GAP_MAJOR = 34;
+    const LON_MIN_GAP_5 = 32;
+    const LON_MIN_GAP_1 = 28;
+    const LAT_MIN_GAP_MAJOR = 11;
+    const LAT_MIN_GAP_5 = 14;
+    const LAT_MIN_GAP_1 = 13;
+
+    let lastTickPlanKey = '';
+    let cachedLonPlan = [];
+    let cachedLatPlan = [];
+
+    const buildResolutionTickPlans = (res, alpha5, alpha1) => {
+      const planKey = `${res.toFixed(6)}|${alpha5.toFixed(4)}|${alpha1.toFixed(4)}|${cachedMeridians.length}|${cachedParallels.length}`;
+      if (planKey === lastTickPlanKey) return;
+      lastTickPlanKey = planKey;
+
+      // Longitude plan: pure function of (deg, res) using divisors of 360 so
+      // wrapped world copies are seamless and panning never changes which
+      // meridians are labeled.
+      const px15 = (worldW / 24) / res;
+      let majorStride = 180;
+      for (let i = 0; i < LON_MAJOR_STRIDES.length; i += 1) {
+        const stride = LON_MAJOR_STRIDES[i];
+        if ((stride / 15) * px15 >= LON_MIN_GAP_MAJOR) {
+          majorStride = stride;
+          break;
+        }
+      }
+      const lonItems = [];
+      for (let i = 0; i < cachedMeridians.length; i += 1) {
+        const m = cachedMeridians[i];
+        if (Math.abs(Math.round(m.deg)) % majorStride === 0) {
+          lonItems.push({ deg: m.deg, x: m.x, label: m.label, step: 15, opacity: 1 });
+        }
+      }
+      if (alpha5 > 0.005 && (worldW / 72) / res >= LON_MIN_GAP_5) {
+        for (let i = 0; i < fine5Tier.meridians.length; i += 1) {
+          const m = fine5Tier.meridians[i];
+          lonItems.push({ deg: m.deg, x: m.x, label: m.label, step: 5, opacity: alpha5 });
+        }
+      }
+      if (alpha1 > 0.005 && (worldW / 360) / res >= LON_MIN_GAP_1) {
+        for (let i = 0; i < fine1Tier.meridians.length; i += 1) {
+          const m = fine1Tier.meridians[i];
+          lonItems.push({ deg: m.deg, x: m.x, label: m.label, step: 1, opacity: alpha1 });
+        }
+      }
+      lonItems.sort((a, b) => a.x - b.x);
+      cachedLonPlan = lonItems;
+
+      // Latitude plan: finite [-90, +90] global clearance in unclamped world
+      // pixels so vertical panning never alters which parallels are labeled.
+      const invRes = 1 / res;
+      const latAccepted = [];
+      const hasLatClearance = (worldPx, minGap) => {
+        for (let i = 0; i < latAccepted.length; i += 1) {
+          if (Math.abs(latAccepted[i].worldPx - worldPx) < minGap) return false;
+        }
+        return true;
+      };
+      const latPriority = (deg) => {
+        const a = Math.abs(Math.round(deg));
+        if (a % 90 === 0) return 0;
+        if (a % 30 === 0) return 1;
+        return 2;
+      };
+      const addLatTier = (items, step, opacity, minGap, usePriority) => {
+        const cands = items.map((m) => ({
+          deg: m.deg,
+          y: m.y,
+          worldPx: -m.y * invRes,
+          label: m.label,
+          step,
+          opacity
+        }));
+        if (usePriority) {
+          cands.sort((a, b) =>
+            latPriority(a.deg) - latPriority(b.deg)
+            || Math.abs(a.deg) - Math.abs(b.deg)
+            || a.deg - b.deg
+          );
+        } else {
+          cands.sort((a, b) => Math.abs(a.deg) - Math.abs(b.deg) || a.deg - b.deg);
+        }
+        for (let i = 0; i < cands.length; i += 1) {
+          if (hasLatClearance(cands[i].worldPx, minGap)) {
+            latAccepted.push(cands[i]);
+          }
+        }
+      };
+
+      addLatTier(cachedParallels, 15, 1, LAT_MIN_GAP_MAJOR, true);
+      if (alpha5 > 0.005) {
+        addLatTier(fine5Tier.parallels, 5, alpha5, LAT_MIN_GAP_5, false);
+      }
+      if (alpha1 > 0.005) {
+        addLatTier(fine1Tier.parallels, 1, alpha1, LAT_MIN_GAP_1, false);
+      }
+      // Ascending deg corresponds to strictly descending south-up y.
+      latAccepted.sort((a, b) => a.deg - b.deg);
+      cachedLatPlan = latAccepted;
+    };
+
+    const collectVisibleTicks = (planItems, mapSpan, isLon, res, center) => {
+      const tol = 1.5;
+      const halfSpan = mapSpan * 0.5;
+      const visMin = (isLon ? center[0] : center[1]) - (halfSpan + tol) * res;
+      const visMax = (isLon ? center[0] : center[1]) + (halfSpan + tol) * res;
+      const invRes = 1 / res;
+      const visible = [];
+
+      if (isLon) {
+        const kMin = Math.floor((visMin - worldMinX) / worldW) - 1;
+        const kMax = Math.ceil((visMax - worldMinX) / worldW) + 1;
+        for (let k = kMin; k <= kMax; k += 1) {
+          const xShift = k * worldW;
+          const loX = visMin - xShift;
+          const hiX = visMax - xShift;
+          let idx = lowerBoundAsc(planItems, 'x', loX);
+          while (idx < planItems.length) {
+            const m = planItems[idx];
+            if (m.x > hiX) break;
+            const v = (m.x + xShift - center[0]) * invRes + halfSpan;
+            if (v >= -tol && v <= mapSpan + tol) {
+              visible.push({
+                deg: m.deg,
+                label: m.label,
+                pos: Math.max(0, Math.min(mapSpan, v)),
+                step: m.step,
+                opacity: m.opacity
+              });
+            }
+            idx += 1;
+          }
+        }
+      } else {
+        let idx = lowerBoundDesc(planItems, 'y', visMax);
+        while (idx < planItems.length) {
+          const m = planItems[idx];
+          if (m.y < visMin) break;
+          const v = (center[1] - m.y) * invRes + halfSpan;
+          if (v >= -tol && v <= mapSpan + tol) {
+            visible.push({
+              deg: m.deg,
+              label: m.label,
+              pos: Math.max(0, Math.min(mapSpan, v)),
+              step: m.step,
+              opacity: m.opacity
+            });
+          }
+          idx += 1;
+        }
+      }
+      return visible;
+    };
+
+    const titleZoomHint = document.getElementById('title-zoom-hint');
+    let primaryCountryMeta = null;
+    let primaryCountryMetaSource = null;
+    const getPrimaryCountryMeta = () => {
+      if (primaryCountryMeta && primaryCountryMetaSource === activeCountriesSource) return primaryCountryMeta;
+      const feats = activeCountriesSource.getFeatures();
+      if (!feats || !feats.length) return null;
+      const list = [];
+      for (const f of feats) {
+        if (f.get('IS_PRIMARY_ADMIN') === 0 || f.get('IS_TERRITORY') === 1) continue;
+        const ptGeom = getLargestInteriorPoint(f);
+        if (!ptGeom) continue;
+        const pt = ptGeom.getCoordinates();
+        const rawTier = f.get('LABEL_TIER');
+        list.push({ f, x: pt[0], y: pt[1], tier: typeof rawTier === 'number' ? rawTier : 5 });
+      }
+      primaryCountryMeta = list;
+      primaryCountryMetaSource = activeCountriesSource;
+      return list;
+    };
+
+    const getRenderedDeclutterFeatures = () => {
+      const lr = countryLabelsLayer.getRenderer && countryLabelsLayer.getRenderer();
+      const declutter = lr && lr.frameState && lr.frameState.declutter;
+      const tree = declutter && declutter['true'];
+      if (!tree || typeof tree.all !== 'function') return null;
+      const drawn = new Set();
+      const items = tree.all();
+      for (let i = 0; i < items.length; i++) {
+        if (items[i] && items[i].value) drawn.add(items[i].value);
+      }
+      return drawn;
+    };
+
+    let lastHintRes = NaN;
+    const syncTitleZoomHint = () => {
+      if (!titleZoomHint) return;
+      const size = map.getSize();
+      const view = map.getView();
+      if (!size || size[0] <= 0 || size[1] <= 0 || !view) return;
+      const center = view.getCenter();
+      const res = view.getResolution();
+      if (!center || !Number.isFinite(res) || res <= 0) return;
+      const list = getPrimaryCountryMeta();
+      if (!list || !list.length) return;
+      const drawn = getRenderedDeclutterFeatures();
+      const halfW = (size[0] * res) / 2;
+      const halfH = (size[1] * res) / 2;
+      const minX = center[0] - halfW;
+      const maxX = center[0] + halfW;
+      const minY = center[1] - halfH;
+      const maxY = center[1] + halfH;
+      const spanW = extent[2] - extent[0];
+      let someHidden = false;
+      for (let idx = 0; idx < list.length; idx++) {
+        const item = list[idx];
+        const wx = item.x + Math.round((center[0] - item.x) / spanW) * spanW;
+        if (wx < minX || wx > maxX || item.y < minY || item.y > maxY) continue;
+        if (!isCountryVisibleAtResolution(item.f, item.tier, res)) {
+          someHidden = true;
+          break;
+        }
+        if (drawn && !drawn.has(item.f)) {
+          someHidden = true;
+          break;
+        }
+      }
+      lastHintRes = res;
+      if (titleZoomHint.hidden === someHidden) {
+        titleZoomHint.hidden = !someHidden;
+      }
+    };
+
+    const updateDegreeBorders = () => {
+      if (!cachedMeridians.length || !cachedParallels.length) {
+        if (!extractGraticuleIncrements()) return;
+      }
+      const size = map.getSize();
+      const view = map.getView();
+      if (!size || size[0] <= 0 || size[1] <= 0 || !view) return;
+      const center = view.getCenter();
+      const res = view.getResolution();
+      if (!center || !res) return;
+
+      const { alpha5, alpha1 } = syncFineGraticuleOpacity(res);
+
+      const key = `${size[0]}|${size[1]}|${center[0].toFixed(1)}|${center[1].toFixed(1)}|${res.toFixed(4)}|${alpha5.toFixed(3)}|${alpha1.toFixed(3)}|${cachedMeridians.length}|${cachedParallels.length}`;
+      if (key === lastBorderKey) return;
+      lastBorderKey = key;
+
+      buildResolutionTickPlans(res, alpha5, alpha1);
+
+      const mapW = size[0];
+      const mapH = size[1];
+
+      const visibleMeridians = collectVisibleTicks(cachedLonPlan, mapW, true, res, center);
+      const visibleParallels = collectVisibleTicks(cachedLatPlan, mapH, false, res, center);
+
+      // Gently nudge pole labels (90°S / 90°N) outward if compact viewport height puts them < 11px from adjacent tick
+      const latNudges = new Map();
+      if (visibleParallels.length >= 2) {
+        const first = visibleParallels[0];
+        const second = visibleParallels[1];
+        if (Math.round(first.deg) === -90 && (second.pos - first.pos) < 11) {
+          latNudges.set(first.deg, -3);
+        }
+        const last = visibleParallels[visibleParallels.length - 1];
+        const prev = visibleParallels[visibleParallels.length - 2];
+        if (Math.round(last.deg) === 90 && (last.pos - prev.pos) < 11) {
+          latNudges.set(last.deg, 3);
+        }
+      }
+
+      populateAxis(axisTopState, visibleMeridians, null);
+      populateAxis(axisBottomState, visibleMeridians, null);
+      populateAxis(axisLeftState, visibleParallels, latNudges);
+      populateAxis(axisRightState, visibleParallels, latNudges);
+    };
+
+    map.getView().on('change:resolution', () => {
+      const res = map.getView().getResolution();
+      syncFineGraticuleOpacity(res);
+      syncLodForResolution(res);
+    });
+    map.on('rendercomplete', syncTitleZoomHint);
+    map.on('moveend', syncTitleZoomHint);
+    map.on('change:size', syncTitleZoomHint);
+
+    countriesSource.on('change', () => {
+      if (countriesSource.getState() === 'ready') {
+        primaryCountryMeta = null;
+        syncTitleZoomHint();
+      }
+    });
+    graticulesSource.on('change', () => {
+      if (graticulesSource.getState() === 'ready') {
+        extractGraticuleIncrements();
+        lastBorderKey = '';
+        updateDegreeBorders();
+      }
+    });
+    map.on('postrender', () => {
+      updateDegreeBorders();
+      const res = map.getView().getResolution();
+      if (Number.isFinite(res) && Math.abs(res - lastHintRes) > 1e-4) {
+        syncTitleZoomHint();
+      }
+    });
+    if (graticulesSource.getState() === 'ready' && graticulesSource.getFeatures().length > 0) {
+      extractGraticuleIncrements();
+      lastBorderKey = '';
+      updateDegreeBorders();
+    }
+
+    window.southUpMap = map;
+    window.setSouthUpTheme = (mode, options = {}) =>
+      setTheme(mode, { animate: options.animate !== false });
+
+    const tooltip = document.getElementById('tooltip');
+    let hoverRafId = 0;
+    let pendingHover = null;
+    let lastTooltipText = '';
+    let lastTooltipDisputed = false;
+    let lastTooltipVisible = false;
+
+    const hideTooltip = () => {
+      if (hoverRafId) {
+        cancelAnimationFrame(hoverRafId);
+        hoverRafId = 0;
+      }
+      pendingHover = null;
+      if (lastTooltipVisible) {
+        tooltip.style.display = 'none';
+        lastTooltipVisible = false;
+      }
+      if (lastTooltipText !== '') {
+        tooltip.textContent = '';
+        lastTooltipText = '';
+      }
+    };
+
+    const wrapCoordinateX = (coord) => {
+      const wrappedX = ((((coord[0] - worldMinX) % worldW) + worldW) % worldW) + worldMinX;
+      return [wrappedX, coord[1]];
+    };
+
+    const flushHoverTooltip = () => {
+      hoverRafId = 0;
+      const evt = pendingHover;
+      pendingHover = null;
+      if (!evt || !evt.coordinate) return;
+      const wrappedCoord = wrapCoordinateX(evt.coordinate);
+      const disputedHits = activeDisputedSource.getFeaturesAtCoordinate(wrappedCoord);
+      const disputedFeat = disputedHits.length > 0 ? disputedHits[0] : null;
+      const countryFeat = disputedFeat
+        ? null
+        : (() => {
+            const hits = activeCountriesSource.getFeaturesAtCoordinate(wrappedCoord);
+            return hits.length > 0 ? hits[0] : null;
+          })();
+
+      let text = '';
+      let isDisputedTip = false;
+      if (disputedFeat) {
+        const name = disputedFeat.get('NAME') || 'Disputed Area';
+        if (disputedFeat.get('IS_ANTARCTICA') === 1) {
+          text = name;
+        } else {
+          text = `${name} — ${disputedFeat.get('DISPUTE_STATUS') || 'Non-determined legal status area'}`;
+          isDisputedTip = true;
+        }
+      } else if (countryFeat) {
+        text = countryFeat.get('NAME') || countryFeat.get('ADMIN') || '';
+      }
+
+      if (text) {
+        if (isDisputedTip !== lastTooltipDisputed) {
+          tooltip.classList.toggle('disputed', isDisputedTip);
+          lastTooltipDisputed = isDisputedTip;
+        }
+        if (text !== lastTooltipText) {
+          tooltip.textContent = text;
+          lastTooltipText = text;
+        }
+        if (!lastTooltipVisible) {
+          tooltip.style.display = 'block';
+          lastTooltipVisible = true;
+        }
+        tooltip.style.transform = `translate3d(${evt.cx + 12}px,${evt.cy + 12}px,0)`;
+      } else {
+        hideTooltip();
+      }
+    };
+
+    map.on('pointermove', evt => {
+      if (evt.dragging) {
+        hideTooltip();
+        return;
+      }
+      const cx = evt.originalEvent && typeof evt.originalEvent.clientX === 'number'
+        ? evt.originalEvent.clientX
+        : evt.pixel[0];
+      const cy = evt.originalEvent && typeof evt.originalEvent.clientY === 'number'
+        ? evt.originalEvent.clientY
+        : evt.pixel[1];
+      pendingHover = { coordinate: evt.coordinate, cx, cy };
+      if (!hoverRafId) {
+        hoverRafId = requestAnimationFrame(flushHoverTooltip);
+      }
+    });
+
+    map.getViewport().addEventListener('pointerleave', hideTooltip);
+  })();
+  </script>
+</body>
+</html>
