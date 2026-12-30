@@ -1,0 +1,9 @@
+# Generated rendered map deliverables and static web bundle (tracked in Git, verified by CI).
+out/*.pdf binary linguist-generated=true
+out/*.png binary linguist-generated=true
+out/*.svg -diff linguist-generated=true
+out/web/data/** -diff linguist-generated=true
+out/web/vendor/** -diff linguist-vendored=true
+out/web/map-frame.html linguist-generated=true
+out/verification.json linguist-generated=true
+out/manifest.*.sha256 linguist-generated=true

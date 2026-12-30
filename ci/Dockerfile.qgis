@@ -1,0 +1,13 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Ubuntu 24.04 security-rolling CI build packages are intentionally unpinned.
+# hadolint ignore=DL3008
+RUN apt-get update -qq \
+    && apt-get install -y -qq --no-install-recommends -o Dpkg::Options::="--force-unsafe-io" \
+       make git curl ca-certificates \
+       qgis python3-qgis python3-gdal \
+       gdal-bin proj-bin libxml2-utils poppler-utils \
+       fonts-dejavu-core libqt5svg5 \
+    && rm -rf /var/lib/apt/lists/*

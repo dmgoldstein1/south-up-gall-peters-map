@@ -1,0 +1,60 @@
+=== OS / Kernel ===
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="26.04"
+VERSION="26.04.1 LTS (Resolute Raccoon)"
+VERSION_CODENAME=resolute
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://www.ubuntu.com/"
+SUPPORT_URL="https://help.ubuntu.com/"
+BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+UBUNTU_CODENAME=resolute
+LOGO=ubuntu-logo
+Linux agent-map-creation 7.0.0-14-generic #14-Ubuntu SMP PREEMPT_DYNAMIC Mon Apr 13 11:09:53 UTC 2026 x86_64 GNU/Linux
+
+=== QGIS & PyQGIS ===
+QGIS 3.40.15-Bratislava 'Bratislava' (exported)
+QGIS code branchRelease 3.40
+Qt version 5.15.18
+Python version 3.14.3
+Compiled against GDAL/OGR 3.12.1
+Running against GDAL/OGR 3.12.2
+PROJ version 9.7.1
+EPSG Registry database version v12.029 (2025-10-03)
+GEOS version 3.14.1-CAPI-1.20.5
+SQLite version 3.46.1
+OS Ubuntu 26.04.1 LTS
+PyQGIS: 3.40.15-Bratislava
+
+=== GDAL / PROJ ===
+Python osgeo.gdal: 3.12.2
+GDAL 3.12.2 "Chicoutimi", released 2026/02/03
+Rel. 9.7.1, December 1st, 2025
+CRS=+proj=cea +lon_0=11.5 +lat_ts=45 +datum=WGS84 +units=m +no_defs
+cs2cs(11.5,45)=0.00	6338983.73 0.00
+
+=== XML / PDF Tools ===
+xmllint: using libxml version 21502
+   compiled with: Threads Tree Output Push Reader Patterns Writer SAXv1 DTDValid HTML C14N Catalog XPath XPointer XInclude Iconv ISO8859X Regexps Automata RelaxNG Schemas Schematron Modules Debug Zlib 
+pdfinfo version 26.01.0
+Copyright 2005-2026 The Poppler Developers - http://poppler.freedesktop.org
+Copyright 1996-2011, 2022 Glyph & Cog, LLC
+
+=== Python & Playwright / Chromium ===
+Python 3.14.4
+Python 3.14.4
+playwright: 1.66.1
+chromium: 161.0.8219.4
+
+=== Fonts ===
+DejaVuSans.ttf: "DejaVu Sans" "Book"
+
+=== Headless Qt Probe ===
+QT_QPA_PLATFORM=offscreen
+QgsApplication offscreen init OK
+
+=== CI Container Images (see ci/Dockerfile.* and .gitlab-ci.yml) ===
+build_and_verify: ubuntu:24.04 (ci/Dockerfile.qgis)
+playwright_browser_tests: mcr.microsoft.com/playwright/python:v1.52.0-noble (ci/Dockerfile.playwright)

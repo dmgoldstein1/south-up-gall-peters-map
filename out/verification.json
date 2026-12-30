@@ -1,0 +1,543 @@
+{
+  "ok": true,
+  "errors": [],
+  "theme_colors": {
+    "light": {
+      "adm0_solid": "#3d3428",
+      "disputed_line": "#b22222",
+      "undetermined_line": "#1d6fa5",
+      "ndlsa_accent": "#b45309",
+      "adm1_line": "#6e6150",
+      "compass_south_dark": "#2c3e75"
+    },
+    "dark": {
+      "adm0_solid": "#cbd5e1",
+      "disputed_line": "#ff5c5c",
+      "undetermined_line": "#38bdf8",
+      "ndlsa_accent": "#f59e0b",
+      "adm1_line": "#94a3b8",
+      "compass_south_dark": "#818cf8"
+    }
+  },
+  "expected_text_coverage": {
+    "expected_counts": {
+      "title": 1,
+      "member_states": 194,
+      "major_territories": 9,
+      "major_disputed": 3,
+      "compass": 4,
+      "legend": 11,
+      "border_degrees": 36
+    },
+    "expected_total": 258,
+    "maps": {
+      "svg_light": {
+        "total_expected": 258,
+        "total_found": 258,
+        "missing_total": 0,
+        "missing_by_category": {}
+      },
+      "svg_dark": {
+        "total_expected": 258,
+        "total_found": 258,
+        "missing_total": 0,
+        "missing_by_category": {}
+      },
+      "pdf_light": {
+        "total_expected": 258,
+        "total_found": 258,
+        "missing_total": 0,
+        "missing_by_category": {}
+      },
+      "pdf_dark": {
+        "total_expected": 258,
+        "total_found": 258,
+        "missing_total": 0,
+        "missing_by_category": {}
+      }
+    }
+  },
+  "legibility_rules": {
+    "svg_overlaps": {
+      "svg_light": {
+        "label_block_count": 1059,
+        "overlap_count": 0,
+        "sample_overlaps": []
+      },
+      "svg_dark": {
+        "label_block_count": 1059,
+        "overlap_count": 0,
+        "sample_overlaps": []
+      }
+    },
+    "pdf_overlaps": {
+      "pdf_light": {
+        "word_count": 1375,
+        "overlap_count": 0,
+        "sample_overlaps": []
+      },
+      "pdf_dark": {
+        "word_count": 1375,
+        "overlap_count": 0,
+        "sample_overlaps": []
+      }
+    },
+    "element_collisions": {
+      "light": {
+        "marker_count": 329,
+        "capital_count": 108,
+        "city_count": 221,
+        "min_capitals_required": 80,
+        "orphan_marker_or_label_mismatch": false,
+        "marker_marker_overlaps": 0,
+        "sample_marker_marker_overlaps": [],
+        "svg_text_marker_overlaps": 0,
+        "sample_svg_text_marker_overlaps": [],
+        "pdf_word_marker_overlaps": 0,
+        "sample_pdf_word_marker_overlaps": [],
+        "leader_marker_hits": 0,
+        "sample_leader_marker_hits": [],
+        "leader_city_hits": 0,
+        "sample_leader_city_hits": [],
+        "leader_subdiv_hits": 0,
+        "sample_leader_subdiv_hits": [],
+        "leader_ui_hits": 0,
+        "sample_leader_ui_hits": []
+      },
+      "dark": {
+        "marker_count": 329,
+        "capital_count": 108,
+        "city_count": 221,
+        "min_capitals_required": 80,
+        "orphan_marker_or_label_mismatch": false,
+        "marker_marker_overlaps": 0,
+        "sample_marker_marker_overlaps": [],
+        "svg_text_marker_overlaps": 0,
+        "sample_svg_text_marker_overlaps": [],
+        "pdf_word_marker_overlaps": 0,
+        "sample_pdf_word_marker_overlaps": [],
+        "leader_marker_hits": 0,
+        "sample_leader_marker_hits": [],
+        "leader_city_hits": 0,
+        "sample_leader_city_hits": [],
+        "leader_subdiv_hits": 0,
+        "sample_leader_subdiv_hits": [],
+        "leader_ui_hits": 0,
+        "sample_leader_ui_hits": []
+      }
+    },
+    "visual_association": {
+      "total_checked": 206,
+      "mode_counts": {
+        "interior": 126,
+        "coastal": 44,
+        "compact": 21,
+        "callout": 15
+      },
+      "interior_count": 126,
+      "coastal_count": 44,
+      "compact_count": 21,
+      "callout_count": 15,
+      "callout_cap": 25,
+      "max_leader_mm": 8.79,
+      "max_leader_cap_mm": 22.0,
+      "violation_count": 0,
+      "violations": [],
+      "leader_crossings": 0,
+      "sample_crossings": [],
+      "leader_text_hits": 0,
+      "sample_leader_text_hits": []
+    },
+    "bering_strait_seam": {
+      "gx_min": -14192430.3,
+      "gx_max": 14192430.3,
+      "meridian_180_x": 13285691.7,
+      "alaska_tip_x": -14162783.9,
+      "alaska_gap_to_right_edge_m": 29646.4,
+      "russia_arctic_min_x": 1283342.6,
+      "russia_arctic_max_x": 14153164.6,
+      "ok": true,
+      "errors": []
+    }
+  },
+  "svg": {
+    "path": "out/south-up-gall-peters.svg",
+    "bytes": 16244303,
+    "xmllint_ok": true,
+    "images": 0,
+    "paths": 16287,
+    "texts": 1099,
+    "width": "914.4mm",
+    "height": "609.6mm",
+    "width_mm": 914.4,
+    "height_mm": 609.6,
+    "width_in": 36.0,
+    "height_in": 24.0,
+    "viewBox": "0 0 10800 7200",
+    "text_halos": {
+      "halo_color": "#ffffff",
+      "native_paint_order_count": 1099,
+      "baked_path_halos": 0
+    },
+    "country_fill_path_counts": {
+      "#a8d5c2": 2150,
+      "#b7d9a7": 1266,
+      "#cbbce3": 1416,
+      "#dfc7a7": 451,
+      "#ebb0b5": 1094,
+      "#f2c29b": 1812,
+      "#f3e094": 1029
+    },
+    "border_degrees": {
+      "total": 74,
+      "top_count": 24,
+      "bottom_count": 24,
+      "left_count": 13,
+      "right_count": 13,
+      "top_ends": [
+        "180\u00b0",
+        "0\u00b0",
+        "165\u00b0W"
+      ],
+      "left_ends": [
+        "90\u00b0S",
+        "0\u00b0",
+        "90\u00b0N"
+      ]
+    },
+    "harmonized_country_label_colors": [
+      "#165246",
+      "#245318",
+      "#3c2f70",
+      "#5c3f1c",
+      "#664e06",
+      "#6b224e",
+      "#7a3b10"
+    ],
+    "title_x_mm": 368.53,
+    "compass_cardinals": [
+      "E",
+      "N",
+      "S",
+      "W"
+    ],
+    "legend_labels": [
+      "Disputed / Line of Control",
+      "International boundary",
+      "Italic",
+      "MAP LEGEND",
+      "Major city",
+      "National capital",
+      "Non-determined legal status area",
+      "Subnational division (Admin-1)",
+      "Subnational division, disputed area, or Antarctica",
+      "Undetermined / maritime border"
+    ],
+    "legend_swatch_elements": 22,
+    "legend_capital_square_swatch": 1,
+    "legend_city_circle_swatch": 1,
+    "font_sizes": {
+      "country_min": 19.0,
+      "country_max": 58.0,
+      "country_count": 240,
+      "ndlsa_min": 17.0,
+      "ndlsa_max": 17.0,
+      "ndlsa_count": 6,
+      "city_min": 14.0,
+      "city_max": 14.0,
+      "city_count": 329,
+      "subdivision_min": 12.0,
+      "subdivision_max": 12.0,
+      "subdivision_count": 434
+    },
+    "legend_obstructed_features": []
+  },
+  "pdf": {
+    "path": "out/south-up-gall-peters.pdf",
+    "bytes": 8784449,
+    "pages": 1,
+    "width_pts": 2592.0,
+    "height_pts": 1728.0,
+    "width_in": 36.0,
+    "height_in": 24.0
+  },
+  "png": {
+    "path": "out/preview.png",
+    "bytes": 2355466,
+    "width_px": 3456,
+    "height_px": 2304
+  },
+  "svg_dark": {
+    "path": "out/south-up-gall-peters-dark.svg",
+    "bytes": 16244303,
+    "xmllint_ok": true,
+    "images": 0,
+    "paths": 16287,
+    "texts": 1099,
+    "width": "914.4mm",
+    "height": "609.6mm",
+    "width_mm": 914.4,
+    "height_mm": 609.6,
+    "width_in": 36.0,
+    "height_in": 24.0,
+    "viewBox": "0 0 10800 7200",
+    "text_halos": {
+      "halo_color": "#0b1220",
+      "native_paint_order_count": 1099,
+      "baked_path_halos": 0
+    },
+    "country_fill_path_counts": {
+      "#1e6c6e": 2150,
+      "#2b6e4e": 1266,
+      "#4d468c": 1416,
+      "#7a542e": 451,
+      "#7f6a20": 1029,
+      "#82345c": 1094,
+      "#8c4630": 1812
+    },
+    "border_degrees": {
+      "total": 74,
+      "top_count": 24,
+      "bottom_count": 24,
+      "left_count": 13,
+      "right_count": 13,
+      "top_ends": [
+        "180\u00b0",
+        "0\u00b0",
+        "165\u00b0W"
+      ],
+      "left_ends": [
+        "90\u00b0S",
+        "0\u00b0",
+        "90\u00b0N"
+      ]
+    },
+    "harmonized_country_label_colors": [
+      "#b8f2e6",
+      "#ccf5c4",
+      "#ddd6ff",
+      "#f2e0c4",
+      "#f5cde6",
+      "#faec9e",
+      "#ffdcc2"
+    ],
+    "title_x_mm": 368.53,
+    "compass_cardinals": [
+      "E",
+      "N",
+      "S",
+      "W"
+    ],
+    "legend_labels": [
+      "Disputed / Line of Control",
+      "International boundary",
+      "Italic",
+      "MAP LEGEND",
+      "Major city",
+      "National capital",
+      "Non-determined legal status area",
+      "Subnational division (Admin-1)",
+      "Subnational division, disputed area, or Antarctica",
+      "Undetermined / maritime border"
+    ],
+    "legend_swatch_elements": 22,
+    "legend_capital_square_swatch": 1,
+    "legend_city_circle_swatch": 1,
+    "font_sizes": {
+      "country_min": 19.0,
+      "country_max": 58.0,
+      "country_count": 240,
+      "ndlsa_min": 17.0,
+      "ndlsa_max": 17.0,
+      "ndlsa_count": 6,
+      "city_min": 14.0,
+      "city_max": 14.0,
+      "city_count": 329,
+      "subdivision_min": 12.0,
+      "subdivision_max": 12.0,
+      "subdivision_count": 434
+    },
+    "legend_obstructed_features": []
+  },
+  "pdf_dark": {
+    "path": "out/south-up-gall-peters-dark.pdf",
+    "bytes": 8785449,
+    "pages": 1,
+    "width_pts": 2592.0,
+    "height_pts": 1728.0,
+    "width_in": 36.0,
+    "height_in": 24.0
+  },
+  "png_dark": {
+    "path": "out/preview-dark.png",
+    "bytes": 2361057,
+    "width_px": 3456,
+    "height_px": 2304
+  },
+  "web": {
+    "datasets": {
+      "countries": {
+        "bytes": 8564087,
+        "features": 262,
+        "non_null_geometries": 262
+      },
+      "disputed": {
+        "bytes": 317762,
+        "features": 34,
+        "non_null_geometries": 34
+      },
+      "adm0_boundaries": {
+        "bytes": 1319697,
+        "features": 452,
+        "non_null_geometries": 452
+      },
+      "graticules": {
+        "bytes": 14366,
+        "features": 37,
+        "non_null_geometries": 37
+      },
+      "places": {
+        "bytes": 534696,
+        "features": 3111,
+        "non_null_geometries": 3111
+      },
+      "subdivisions_lines": {
+        "bytes": 5110711,
+        "features": 5788,
+        "non_null_geometries": 5788
+      },
+      "subdivision_labels": {
+        "bytes": 515238,
+        "features": 3442,
+        "non_null_geometries": 3442
+      }
+    },
+    "disputed_areas": {
+      "ndlsa_count": 33,
+      "antarctica_count": 1
+    },
+    "adm0_boundary_styles": {
+      "Solid": 402,
+      "Tightly Dashed": 45,
+      "Dashed": 4,
+      "Dotted": 1
+    },
+    "subdivision_coverage": {
+      "total_countries": 197,
+      "United States of America": 51,
+      "Canada": 13,
+      "Russian Federation": 89
+    },
+    "south_up_centroids": {
+      "antarctica": {
+        "x": 578579.3,
+        "y": 8384577.3
+      },
+      "australia": {
+        "x": -9771555.6,
+        "y": 3453624.7
+      },
+      "brazil": {
+        "x": 5053654.3,
+        "y": 1401924.3
+      }
+    },
+    "country_colors": {
+      "unique_palette_colors": 7,
+      "missing_colors": 0,
+      "border_conflicts": 0
+    },
+    "extent": [
+      -14192430.0,
+      -8984818.0,
+      14192430.0,
+      8984818.0
+    ],
+    "js_data_wrappers": {
+      "extent": {
+        "bytes": 143,
+        "len": 4
+      },
+      "graticules": {
+        "bytes": 14468,
+        "features": 37
+      },
+      "countries": {
+        "bytes": 8564188,
+        "features": 262
+      },
+      "disputed": {
+        "bytes": 317862,
+        "features": 34
+      },
+      "subdivisions_lines": {
+        "bytes": 5110821,
+        "features": 5788
+      },
+      "adm0_boundaries": {
+        "bytes": 1319804,
+        "features": 452
+      },
+      "subdivision_labels": {
+        "bytes": 515348,
+        "features": 3442
+      },
+      "places": {
+        "bytes": 534794,
+        "features": 3111
+      }
+    },
+    "frame_bytes": 89621,
+    "frame_tokens_checked": [
+      "ol.js",
+      "ZoomSlider",
+      "ScaleLine",
+      "ol-scale-imperial",
+      "dataProjection: projection",
+      "compass-rose",
+      "map-legend",
+      "theme-toggle",
+      "deg-axis-top",
+      "deg-axis-bottom",
+      "deg-axis-left",
+      "deg-axis-right",
+      "__SOUTH_UP_DATA__",
+      "createVectorSource",
+      "updateWhileInteracting: true",
+      "updateWhileAnimating: true",
+      "global: true",
+      "wrapX: true",
+      "enableRotation: false",
+      "altShiftDragRotate: false",
+      "pinchRotate: false",
+      "theme-crossfade-overlay",
+      "data-source-link",
+      "title-zoom-hint",
+      "Zoom in To See All Country Names",
+      "theme-dial",
+      "theme-word-day",
+      "theme-word-night",
+      "theme-word-top",
+      "theme-word-bottom",
+      "textPath",
+      "theme-option-day",
+      "theme-option-night",
+      "icon-sun",
+      "icon-moon",
+      "draft-watermark",
+      "https://services.arcgis.com/iQ1dY19aHwbSDYIF/ArcGIS/rest/services/WB_GAD_Medium_Resolution/FeatureServer",
+      "swatch-capital",
+      "swatch-italic",
+      "graticules_5",
+      "graticules_1",
+      "<script src=\"data/extent.js\"></script>",
+      "<script src=\"data/graticules.js\"></script>",
+      "<script src=\"data/countries.js\"></script>",
+      "<script src=\"data/disputed.js\"></script>",
+      "<script src=\"data/subdivisions_lines.js\"></script>",
+      "<script src=\"data/adm0_boundaries.js\"></script>",
+      "<script src=\"data/subdivision_labels.js\"></script>",
+      "<script src=\"data/places.js\"></script>"
+    ]
+  }
+}

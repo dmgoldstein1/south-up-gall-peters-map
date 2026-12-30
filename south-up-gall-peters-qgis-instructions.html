@@ -1,0 +1,1118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>South-Up Gall–Peters World Map: Linux VM Execution Plan</title>
+  <meta name="description" content="Agent-executable plan for building a south-up Gall–Peters world map in headless QGIS on a Linux VM, plus a full vector image and an embeddable interactive web frame.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --rule: color-mix(in srgb, currentColor 18%, transparent);
+      --accent: #2b6cb0;
+      --warn: #b7791f;
+      --panel: color-mix(in srgb, currentColor 4%, transparent);
+    }
+    body { margin: 0; font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    main { max-width: 62rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
+    h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 1rem; }
+    h2 { font-size: 1.3rem; margin: 2.6rem 0 1rem; padding-bottom: .35rem; border-bottom: 1px solid var(--rule); }
+    h3 { font-size: 1.05rem; margin: 0 0 .5rem; }
+    h4 { font-size: .95rem; margin: 1.1rem 0 .35rem; }
+    p { margin: .6rem 0; }
+    .kicker { margin: 0 0 .4rem; font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+    .lead { margin: 1rem 0 1.5rem; padding: .85rem 1rem; border-left: 4px solid var(--accent); background: var(--panel); font-size: 1.02rem; }
+    .provenance { font-size: .88rem; opacity: .75; }
+    dl.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .45rem 1.25rem; margin: 1rem 0; }
+    dl.facts dt { font-weight: 700; }
+    dl.facts dd { margin: 0; }
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+    th, td { text-align: left; vertical-align: top; padding: .55rem .65rem; border-bottom: 1px solid var(--rule); }
+    th { font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; }
+    td code { white-space: nowrap; }
+    code, pre, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: .93em; }
+    pre { margin: .75rem 0; padding: .85rem 1rem; overflow-x: auto; border: 1px solid var(--rule); border-radius: .45rem; background: var(--panel); }
+    ul.plain { margin: .5rem 0; padding-left: 1.4rem; }
+    ul.plain li { margin: .25rem 0; }
+    .note { padding: .85rem 1rem; border: 1px solid var(--rule); border-left: 4px solid var(--accent); border-radius: .45rem; margin: 1rem 0; }
+    .warn { border-left-color: var(--warn); }
+    .gotchas { display: grid; gap: .9rem; margin: 1rem 0; }
+    .gotcha { padding: .9rem 1rem; border: 1px solid var(--rule); border-left: 4px solid var(--warn); border-radius: .45rem; }
+    .gotcha h3 { margin: 0 0 .3rem; }
+    .checklist { display: grid; gap: .45rem; margin: .75rem 0; padding: 0; list-style: none; }
+    .checklist li::before { content: "☐ "; font-weight: 700; }
+    .step-meta { font-size: .85rem; opacity: .8; margin: .75rem 0 0; }
+    details { margin: .75rem 0; }
+    summary { cursor: pointer; font-weight: 700; }
+    .pill { display: inline-block; padding: .05rem .45rem; border: 1px solid var(--rule); border-radius: 999px; font-size: .78rem; white-space: nowrap; }
+  </style>
+</head>
+<body>
+<main>
+
+  <header>
+    <p class="kicker">Agent execution plan · Linux VM</p>
+    <h1>South-Up Gall–Peters World Map in QGIS</h1>
+    <p class="lead">To build a south-up Gall–Peters world map with right-side-up labels in QGIS, project the data into a cylindrical equal-area CRS first, flip the map item in Print Layout (rather than trying to force inverted coordinates), and use data-defined / layout-aware labeling for text so labels stay upright.</p>
+    <p class="provenance">Execution target: a disposable Linux VM with root access and outbound HTTPS. The VM's sole purpose is to execute this plan. Source conversation: <cite>South-Up Gall-Peters Maps - Google Gemini.pdf</cite>, page 6 onward. Every step is written to run headlessly; no GUI clicks are required.</p>
+    <div class="note">
+      <p><strong>The code is a suggestion.</strong> The scripts and snippets in this plan are a reference implementation, not a straitjacket. If they need to be modified to accomplish the goal, that is acceptable&mdash;and even likely: QGIS Python API names, package availability, and data schemas vary by version and VM image. Adapt the code, keep the acceptance criteria and the output contract intact, and record what you changed in the README&rsquo;s &ldquo;Deviations&rdquo; section or in <code>logs/</code>.</p>
+    </div>
+  </header>
+
+  <section id="mission" aria-labelledby="mission-heading">
+    <h2 id="mission-heading">Mission and deliverables</h2>
+    <p>Produce a print-ready, south-up Gall–Peters world map with right-side-up labels, an embeddable interactive web frame that lets visitors explore the same map with standard browser map controls, and the replicable code that rebuilds both from the raw geographic data. Use Natural Earth data and open-source tooling only.</p>
+
+    <table>
+      <thead>
+        <tr><th>Deliverable</th><th>Path</th><th>Definition of done</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Full vector image</strong></td>
+          <td><code>out/south-up-gall-peters.svg</code></td>
+          <td>Valid SVG 1.1; all coastlines, borders, graticules, and text are vector (zero <code>&lt;image&gt;</code> elements); 36 × 24 in landscape; Southern Hemisphere at the top; every label reads upright left-to-right.</td>
+        </tr>
+        <tr>
+          <td><strong>Print companion</strong></td>
+          <td><code>out/south-up-gall-peters.pdf</code></td>
+          <td>Same layout as the SVG, one page, 300 DPI for any rasterized effects, fonts embedded or converted to outlines.</td>
+        </tr>
+        <tr>
+          <td><strong>Interactive web frame</strong></td>
+          <td><code>out/web/map-frame.html</code></td>
+          <td>Standalone HTML that can be embedded with an <code>&lt;iframe&gt;</code>. Provides standard browser map controls: drag pan, wheel/pinch zoom, +/− zoom buttons, zoom slider, scale line, fullscreen, overview map. Country names appear on hover.</td>
+        </tr>
+        <tr>
+          <td><strong>Web data</strong></td>
+          <td><code>out/web/data/*.geojson</code>, <code>extent.json</code></td>
+          <td>South-up (180° rotated) GeoJSON for countries, graticules, and populated places, plus the computed map extent. Served from the same directory as the frame.</td>
+        </tr>
+        <tr>
+          <td><strong>Replicable code</strong></td>
+          <td><code>Makefile</code>, <code>scripts/</code>, <code>templates/</code>, <code>README.md</code>, <code>environment/</code></td>
+          <td>One command rebuilds every deliverable from pinned raw inputs. Each stage is a named script with declared inputs and outputs; data and toolchain pins are recorded; deterministic artifacts have checksums; the README documents how to run, audit, and reproduce the pipeline on a clean machine.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Embed snippet</h3>
+    <p>Host the whole <code>out/web/</code> directory, then insert the frame anywhere:</p>
+    <pre><code>&lt;iframe
+  src="/maps/south-up/map-frame.html"
+  title="South-up Gall–Peters world map"
+  style="width:100%;height:70vh;border:0"
+  loading="lazy"
+  allowfullscreen&gt;
+&lt;/iframe&gt;</code></pre>
+  </section>
+
+  <section id="replication" aria-labelledby="replication-heading">
+    <h2 id="replication-heading">Replication contract</h2>
+    <p>The code is a first-class deliverable, not an afterthought. A third party must be able to start from the pinned raw inputs, run one command, and obtain the same map and frame. An analyst must be able to trace any output back to the script, input, and environment that produced it.</p>
+
+    <h3>Pinned inputs</h3>
+    <table>
+      <thead>
+        <tr><th>Input</th><th>Pin</th><th>Provenance / license</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Natural Earth vector data</td>
+          <td><code>nvkelso/natural-earth-vector</code> tag <code>v5.1.2</code></td>
+          <td>Natural Earth, public domain (NACIS). Layers: <code>ne_50m_admin_0_countries</code>, <code>ne_50m_populated_places</code>, <code>ne_50m_graticules_15</code>.</td>
+        </tr>
+        <tr>
+          <td>QGIS</td>
+          <td>Version reported by <code>qgis_process --version</code>; recorded in <code>environment/toolchain.txt</code></td>
+          <td>GPL-2.0-or-later. Apt package or conda-forge.</td>
+        </tr>
+        <tr>
+          <td>OpenLayers</td>
+          <td><code>10.6.1</code> from jsDelivr, or a vendored copy</td>
+          <td>BSD-2-Clause.</td>
+        </tr>
+        <tr>
+          <td>Fonts</td>
+          <td><code>fonts-dejavu-core</code> (DejaVu Sans)</td>
+          <td>Bitstream Vera license family.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Pipeline stages</h3>
+    <table>
+      <thead>
+        <tr><th>Stage</th><th>Code</th><th>Inputs</th><th>Outputs</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1. Acquire</td><td><code>scripts/download_data.sh</code></td><td>Pinned GeoJSON URLs</td><td><code>data/*.geojson</code>, <code>data/checksums.sha256</code></td></tr>
+        <tr><td>2. Project</td><td><code>scripts/reproject.sh</code></td><td><code>data/</code> + <code>scripts/crs.env</code></td><td><code>out/*_gallpeters.geojson</code></td></tr>
+        <tr><td>3. Render vector</td><td><code>scripts/render_map.py</code></td><td>Projected layers</td><td><code>out/south-up-gall-peters.svg</code>, <code>.pdf</code>, <code>preview.png</code></td></tr>
+        <tr><td>4. Web data</td><td><code>scripts/prepare_web_data.py</code></td><td>Projected layers</td><td><code>out/web/data/*.geojson</code>, <code>extent.json</code></td></tr>
+        <tr><td>5. Frame</td><td><code>scripts/build_frame.py</code></td><td><code>templates/map-frame.html</code></td><td><code>out/web/map-frame.html</code></td></tr>
+        <tr><td>6. Verify</td><td><code>scripts/verify.py</code></td><td>All outputs</td><td><code>out/verification.json</code></td></tr>
+        <tr><td>7. Manifest</td><td><code>scripts/manifest.sh</code></td><td>All outputs</td><td><code>out/manifest.all.sha256</code>, <code>out/manifest.deterministic.sha256</code></td></tr>
+      </tbody>
+    </table>
+
+    <h3>Determinism rules</h3>
+    <ul class="plain">
+      <li>One CRS definition only: <code>scripts/crs.env</code> is the single source of truth. No script may inline a different projection.</li>
+      <li>No randomness and no time-dependent inputs. No seed is needed because nothing samples.</li>
+      <li>The data source is pinned to a tag, and the OpenLayers version is pinned. The QGIS version is recorded and treated as part of the environment.</li>
+      <li>Known variation: QGIS label placement and the metadata timestamps embedded in SVG/PDF may differ between QGIS versions or runs. <code>verify.py</code> therefore asserts semantic properties for those files, and only the web artifacts are covered by the deterministic manifest.</li>
+      <li>Every generated artifact is listed in a manifest; every raw input is covered by <code>data/checksums.sha256</code>.</li>
+    </ul>
+
+    <h3>Audit trail</h3>
+    <ul class="plain">
+      <li><code>README.md</code> - purpose, pin table, stage table, quick start, determinism notes, license.</li>
+      <li><code>environment/toolchain.txt</code> - OS, kernel, QGIS, Python, font match.</li>
+      <li><code>data/checksums.sha256</code> - raw input hashes.</li>
+      <li><code>logs/</code> - stdout/stderr for every stage, named after the stage.</li>
+      <li><code>out/verification.json</code> - machine-readable pass/fail record.</li>
+      <li><code>out/manifest.*.sha256</code> - output hashes.</li>
+    </ul>
+  </section>
+
+  <section id="environment" aria-labelledby="environment-heading">
+    <h2 id="environment-heading">Execution environment</h2>
+    <dl class="facts">
+      <dt>Target</dt>
+      <dd>Headless Linux VM, x86_64, root or passwordless <code>sudo</code>, outbound HTTPS, at least 10 GB free disk.</dd>
+      <dt>Assumed OS</dt>
+      <dd>Debian or Ubuntu. Detect first: <code>cat /etc/os-release</code>.</dd>
+      <dt>Display</dt>
+      <dd>None. Use <code>QT_QPA_PLATFORM=offscreen</code>; install <code>xvfb</code> as a fallback if Qt still needs a display.</dd>
+      <dt>Network</dt>
+      <dd>Required once, to install packages and download Natural Earth data.</dd>
+      <dt>Working directory</dt>
+      <dd><code>~/south-up-map</code>. All paths below are relative to it.</dd>
+    </dl>
+
+    <pre><code>cat /etc/os-release
+uname -m
+df -h "$HOME"
+id -u</code></pre>
+
+    <div class="note">
+      <p><strong>Headless environment.</strong> Export these in every shell that runs QGIS or Qt code:</p>
+      <pre><code>export QT_QPA_PLATFORM=offscreen
+export XDG_RUNTIME_DIR=/tmp/runtime-$(id -u)
+mkdir -p "$XDG_RUNTIME_DIR"</code></pre>
+    </div>
+
+    <div class="note warn">
+      <p><strong>Do not drive the QGIS GUI.</strong> Use <code>qgis_process</code> for algorithms and PyQGIS for layout/export. If a step cannot be done headlessly, record the blocker in <code>logs/</code> and stop rather than guessing.</p>
+    </div>
+  </section>
+
+  <section id="steps" aria-labelledby="steps-heading">
+    <h2 id="steps-heading">Step-by-step execution</h2>
+    <ol class="steps">
+
+      <li>
+        <h3>Install the toolchain and prepare the workspace</h3>
+        <p>Install QGIS with its Python bindings, plus the small utilities used later.</p>
+        <pre><code>sudo apt-get update
+sudo apt-get install -y \
+  qgis python3-qgis python3-venv \
+  curl unzip xvfb fonts-dejavu-core \
+  libqt5svg5
+
+mkdir -p "$HOME/south-up-map"/{data,scripts,templates,environment,out/web/data,logs}
+cd "$HOME/south-up-map"
+
+export QT_QPA_PLATFORM=offscreen
+qgis_process --version
+python3 -c "from qgis.core import QgsApplication; print('PyQGIS OK')"</code></pre>
+        <p>If <code>apt</code> cannot find QGIS, add the official QGIS repository (Ubuntu: <code>https://qgis.org/ubuntu</code>; Debian: <code>https://qgis.org/debian</code>) or use the conda-forge fallback below.</p>
+        <details>
+          <summary>Fallback: install QGIS with conda-forge</summary>
+          <pre><code>curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xvj bin/micromamba
+./bin/micromamba create -y -p "$HOME/qgis-env" -c conda-forge qgis
+export PATH="$HOME/qgis-env/bin:$PATH"
+export QGIS_PREFIX_PATH="$HOME/qgis-env"
+qgis_process --version
+python -c "from qgis.core import QgsApplication; print('PyQGIS OK')"</code></pre>
+        </details>
+        <p class="step-meta"><strong>Done when:</strong> <code>qgis_process --version</code> prints a version and the PyQGIS import succeeds.</p>
+      </li>
+
+      <li>
+        <h3>Download Natural Earth layers</h3>
+        <p>Use 1:50m for tabloid/medium posters or 1:10m for large wall prints. The commands below use the GeoJSON mirror of the official Natural Earth vector repository so no shapefile tooling is needed.</p>
+        <pre><code>cd "$HOME/south-up-map"
+BASE=https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson
+
+for f in \
+  ne_50m_admin_0_countries \
+  ne_50m_populated_places \
+  ne_50m_graticules_15
+do
+  curl -fL --retry 5 --retry-delay 2 \
+    -o "data/$f.geojson" "$BASE/$f.geojson"
+done
+
+ls -lh data</code></pre>
+        <p>For a large wall print, substitute the <code>ne_10m_*</code> equivalents of the same layers.</p>
+        <p class="step-meta"><strong>Done when:</strong> all three files exist, are non-empty, and begin with <code>{"type":"FeatureCollection"</code>.</p>
+      </li>
+
+      <li>
+        <h3>Define the Gall–Peters CRS</h3>
+        <p>Gall–Peters is the cylindrical equal-area projection with the standard parallel at 45°. Persist the definition once so every later command uses the same string.</p>
+        <pre><code>cd "$HOME/south-up-map"
+cat &gt; scripts/crs.env &lt;&lt;'EOF'
+export CRS='+proj=cea +lon_0=0 +lat_ts=45 +datum=WGS84 +units=m +no_defs'
+EOF
+source scripts/crs.env
+printf '%s\n' "$CRS"</code></pre>
+        <p>Validate it with PROJ before using it in QGIS:</p>
+        <pre><code>echo "10 45" | cs2cs "$CRS" +to +proj=longlat +datum=WGS84 -f %.3f</code></pre>
+        <p class="step-meta"><strong>Done when:</strong> PROJ accepts the string and QGIS reports no CRS error.</p>
+      </li>
+
+      <li>
+        <h3>Reproject the layers headlessly</h3>
+        <p>This replaces the GUI “set project CRS” step. Reprojecting the source files up front gives every output the same metric coordinate system.</p>
+        <pre><code>cd "$HOME/south-up-map"
+source scripts/crs.env
+export QT_QPA_PLATFORM=offscreen
+
+qgis_process run native:reprojectlayer \
+  --INPUT=data/ne_50m_admin_0_countries.geojson \
+  --TARGET_CRS="$CRS" \
+  --OUTPUT=out/countries_gallpeters.geojson
+
+qgis_process run native:reprojectlayer \
+  --INPUT=data/ne_50m_populated_places.geojson \
+  --TARGET_CRS="$CRS" \
+  --OUTPUT=out/places_gallpeters.geojson
+
+qgis_process run native:reprojectlayer \
+  --INPUT=data/ne_50m_graticules_15.geojson \
+  --TARGET_CRS="$CRS" \
+  --OUTPUT=out/graticules_gallpeters.geojson</code></pre>
+        <p>Verify that coordinates are now metric (roughly ±20,000,000 m), not degrees:</p>
+        <pre><code>python3 - &lt;&lt;'EOF'
+import json
+fc = json.load(open('out/countries_gallpeters.geojson'))
+print(fc['features'][0]['geometry']['coordinates'][0][0][:2])
+EOF</code></pre>
+        <p class="step-meta"><strong>Done when:</strong> all three outputs exist and the sample coordinate magnitude is in the millions of metres.</p>
+      </li>
+
+      <li>
+        <h3>Render the full vector image (style, layout, 180° rotation, labels, export)</h3>
+        <p>Write this reference PyQGIS script to <code>scripts/render_map.py</code>. It composes the map at 36 × 24 in, rotates the map item 180° (a true rotation, never a mirror), labels countries and populated places horizontally, and exports SVG + PDF + a PNG preview.</p>
+        <pre><code>#!/usr/bin/env python3
+"""Render the south-up Gall-Peters map to SVG/PDF with headless PyQGIS."""
+import os
+from qgis.core import (
+    QgsApplication, QgsProject, QgsVectorLayer, QgsCoordinateReferenceSystem,
+    QgsPrintLayout, QgsLayoutItemMap, QgsLayoutItemLabel, QgsLayoutPoint,
+    QgsLayoutSize, QgsUnitTypes, QgsLayoutExporter, QgsPalLayerSettings,
+    QgsTextFormat, QgsTextBufferSettings, QgsVectorLayerSimpleLabeling,
+    QgsFillSymbol, QgsLineSymbol, QgsMarkerSymbol, QgsSingleSymbolRenderer,
+    QgsRectangle,
+)
+from qgis.PyQt.QtGui import QFont, QColor
+
+PROJ = os.environ.get("CRS")
+if not PROJ:
+    raise SystemExit("CRS is not set; run via make or source scripts/crs.env")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "out")
+
+
+def load(project, name, path):
+    layer = QgsVectorLayer(path, name, "ogr")
+    if not layer.isValid():
+        raise RuntimeError("cannot load " + path)
+    project.addMapLayer(layer)
+    return layer
+
+
+def country_label(layer):
+    # Keep labels horizontal and "allow upside down" disabled so the
+    # 180-degree map rotation cannot invert the glyphs.
+    pal = QgsPalLayerSettings()
+    pal.fieldName = "NAME"
+    fmt = QgsTextFormat()
+    font = QFont("DejaVu Sans")
+    font.setBold(True)
+    fmt.setFont(font)
+    fmt.setSize(7)
+    fmt.setColor(QColor("#2b2620"))
+    buf = QgsTextBufferSettings()
+    buf.setEnabled(True)
+    buf.setSize(0.7)
+    buf.setColor(QColor("white"))
+    fmt.setBuffer(buf)
+    pal.setFormat(fmt)
+    layer.setLabelsEnabled(True)
+    layer.setLabeling(QgsVectorLayerSimpleLabeling(pal))
+    layer.triggerRepaint()
+
+
+def place_label(layer):
+    pal = QgsPalLayerSettings()
+    pal.fieldName = "NAME"
+    fmt = QgsTextFormat()
+    fmt.setFont(QFont("DejaVu Sans"))
+    fmt.setSize(4.5)
+    fmt.setColor(QColor("#4a4a4a"))
+    buf = QgsTextBufferSettings()
+    buf.setEnabled(True)
+    buf.setSize(0.5)
+    buf.setColor(QColor("white"))
+    fmt.setBuffer(buf)
+    pal.setFormat(fmt)
+    layer.setLabelsEnabled(True)
+    layer.setLabeling(QgsVectorLayerSimpleLabeling(pal))
+    layer.triggerRepaint()
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    app = QgsApplication([], False)
+    app.initQgis()
+    try:
+        project = QgsProject.instance()
+        crs = QgsCoordinateReferenceSystem()
+        if not crs.createFromString(PROJ):
+            raise RuntimeError("QGIS rejected the Gall-Peters PROJ string")
+        project.setCrs(crs)
+
+        countries = load(project, "countries", os.path.join(OUT, "countries_gallpeters.geojson"))
+        graticules = load(project, "graticules", os.path.join(OUT, "graticules_gallpeters.geojson"))
+        places = load(project, "places", os.path.join(OUT, "places_gallpeters.geojson"))
+
+        countries.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple({
+            "color": "#e7dcc4", "outline_color": "#6b5b45", "outline_width": "0.15",
+        })))
+        graticules.setRenderer(QgsSingleSymbolRenderer(QgsLineSymbol.createSimple({
+            "color": "#7f8c99", "width": "0.08", "line_style": "dot",
+        })))
+        places.setRenderer(QgsSingleSymbolRenderer(QgsMarkerSymbol.createSimple({
+            "name": "circle", "color": "#2b2620", "size": "0.8",
+        })))
+
+        country_label(countries)
+        place_label(places)
+
+        layout = QgsPrintLayout(project)
+        layout.initializeDefaults()
+        layout.setName("South-Up Gall-Peters")
+        page = layout.pageCollection().page(0)
+        page.setPageSize(QgsLayoutSize(914, 610, QgsUnitTypes.LayoutMillimeters))  # 36 x 24 in
+
+        rect = QgsRectangle(countries.extent())
+        rect.combineExtentWith(graticules.extent())
+        rect.grow(200000)  # 200 km margin
+
+        m = QgsLayoutItemMap(layout)
+        m.setCrs(crs)
+        m.setExtent(rect)
+        m.setMapRotation(180)  # true 180-degree rotation: south up, no mirroring
+        m.attemptMove(QgsLayoutPoint(0, 0, QgsUnitTypes.LayoutMillimeters))
+        m.attemptResize(QgsLayoutSize(914, 610, QgsUnitTypes.LayoutMillimeters))
+        layout.addLayoutItem(m)
+
+        title = QgsLayoutItemLabel(layout)
+        title.setText("SOUTH IS UP - GALL-PETERS EQUAL-AREA WORLD")
+        title_font = QFont("DejaVu Sans", 18)
+        title_font.setBold(True)
+        title.setFont(title_font)
+        title.attemptMove(QgsLayoutPoint(18, 16, QgsUnitTypes.LayoutMillimeters))
+        title.attemptResize(QgsLayoutSize(560, 16, QgsUnitTypes.LayoutMillimeters))
+        layout.addLayoutItem(title)
+
+        exporter = QgsLayoutExporter(layout)
+
+        svg = QgsLayoutExporter.SvgExportSettings()
+        svg.dpi = 300
+        r_svg = exporter.exportToSvg(os.path.join(OUT, "south-up-gall-peters.svg"), svg)
+
+        pdf = QgsLayoutExporter.PdfExportSettings()
+        pdf.dpi = 300
+        r_pdf = exporter.exportToPdf(os.path.join(OUT, "south-up-gall-peters.pdf"), pdf)
+
+        png = QgsLayoutExporter.ImageExportSettings()
+        png.dpi = 96
+        exporter.exportToImage(os.path.join(OUT, "preview.png"), png)
+
+        print("svg result:", r_svg, "pdf result:", r_pdf)
+    finally:
+        app.exitQgis()
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+
+        <p>Run it:</p>
+        <pre><code>cd "$HOME/south-up-map"
+source scripts/crs.env
+export QT_QPA_PLATFORM=offscreen
+python3 scripts/render_map.py 2&gt;&amp;1 | tee logs/render.log</code></pre>
+
+        <div class="note warn">
+          <p><strong>Blocking label check.</strong> Open <code>out/preview.png</code> (or convert the SVG to PNG) and confirm every label reads upright left-to-right. If any label is upside down, set the layer labeling option “Allow upside down labels” to off and re-export. If the installed QGIS version still rotates the glyphs, do not accept the output: use the south-up CRS alternative in <a href="#gotchas">Gotchas</a> instead of rotating the map item.</p>
+        </div>
+
+        <p class="step-meta"><strong>Done when:</strong> <code>out/south-up-gall-peters.svg</code>, <code>out/south-up-gall-peters.pdf</code>, and <code>out/preview.png</code> exist; labels are upright; Antarctica / the Southern Hemisphere is at the top.</p>
+      </li>
+
+      <li>
+        <h3>Build the interactive web frame</h3>
+        <p>The frame is a single HTML document plus GeoJSON assets. It uses OpenLayers, so pan/zoom/touch gestures and standard controls work in any modern browser without a build step.</p>
+
+        <h4>6.1 Rotate the projected GeoJSON 180° and compute the extent</h4>
+        <p>Write <code>scripts/prepare_web_data.py</code>:</p>
+        <pre><code>#!/usr/bin/env python3
+"""Rotate projected GeoJSON 180 degrees and write web assets."""
+import json
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SRC = ROOT / "out"
+DST = ROOT / "out" / "web" / "data"
+DST.mkdir(parents=True, exist_ok=True)
+
+
+def rotate_coords(c):
+    if isinstance(c[0], (int, float)):
+        return [-c[0], -c[1]]
+    return [rotate_coords(x) for x in c]
+
+
+def rotate_geometry(g):
+    out = dict(g)
+    out["coordinates"] = rotate_coords(g["coordinates"])
+    return out
+
+
+def rotate_fc(fc):
+    out = dict(fc)
+    out["features"] = [
+        {**f, "geometry": rotate_geometry(f["geometry"]) if f.get("geometry") else None}
+        for f in fc["features"]
+    ]
+    return out
+
+
+def walk(coords, ext):
+    if isinstance(coords[0], (int, float)):
+        x, y = coords
+        ext[0] = min(ext[0], x)
+        ext[1] = min(ext[1], y)
+        ext[2] = max(ext[2], x)
+        ext[3] = max(ext[3], y)
+    else:
+        for c in coords:
+            walk(c, ext)
+
+
+def main():
+    ext = [1e18, 1e18, -1e18, -1e18]
+    for name in ("countries", "graticules", "places"):
+        fc = json.loads((SRC / f"{name}_gallpeters.geojson").read_text())
+        fc = rotate_fc(fc)
+        for f in fc["features"]:
+            if f["geometry"]:
+                walk(f["geometry"]["coordinates"], ext)
+        (DST / f"{name}.geojson").write_text(json.dumps(fc, separators=(",", ":")))
+    (DST / "extent.json").write_text(json.dumps([round(v, 1) for v in ext]))
+    print("extent:", ext)
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        <pre><code>cd "$HOME/south-up-map"
+python3 scripts/prepare_web_data.py
+ls -lh out/web/data</code></pre>
+
+        <h4>6.2 Write the frame</h4>
+        <p>Write <code>out/web/map-frame.html</code>:</p>
+        <pre><code>&lt;!doctype html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="utf-8"&gt;
+  &lt;meta name="viewport" content="width=device-width, initial-scale=1"&gt;
+  &lt;title&gt;South-Up Gall–Peters World Map&lt;/title&gt;
+  &lt;link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css"&gt;
+  &lt;style&gt;
+    html, body, #map { height: 100%; margin: 0; }
+    #map { background: #bcd4e6; }
+    .map-title {
+      position: absolute; left: 12px; top: 12px; z-index: 10;
+      padding: 6px 10px; border-radius: 4px;
+      background: rgba(255,255,255,.86); color: #263238;
+      font: 600 12px/1.3 system-ui, sans-serif;
+      letter-spacing: .06em; text-transform: uppercase;
+      pointer-events: none;
+    }
+    .tooltip {
+      position: absolute; z-index: 20; display: none;
+      padding: 4px 8px; border: 1px solid #bbb; border-radius: 4px;
+      background: #fff; color: #263238; font: 12px system-ui, sans-serif;
+      pointer-events: none;
+    }
+  &lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;div id="map"&gt;&lt;/div&gt;
+  &lt;div class="map-title"&gt;South is up · Gall–Peters equal-area&lt;/div&gt;
+  &lt;div class="tooltip" id="tooltip"&gt;&lt;/div&gt;
+
+  &lt;script src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js"&gt;&lt;/script&gt;
+  &lt;script&gt;
+  (async () =&gt; {
+    const extent = await (await fetch('data/extent.json')).json();
+    const projection = new ol.proj.Projection({
+      code: 'SU-GP', units: 'm', extent, global: false
+    });
+    ol.proj.addProjection(projection);
+
+    const countryStyle = new ol.style.Style({
+      fill: new ol.style.Fill({ color: '#e7dcc4' }),
+      stroke: new ol.style.Stroke({ color: '#6b5b45', width: 0.6 })
+    });
+    const graticuleStyle = new ol.style.Style({
+      stroke: new ol.style.Stroke({ color: 'rgba(70,90,110,.55)', width: 0.5, lineDash: [3, 3] })
+    });
+    const placeStyle = f =&gt; new ol.style.Style({
+      image: new ol.style.Circle({ radius: 2.2, fill: new ol.style.Fill({ color: '#263238' }) }),
+      text: new ol.style.Text({
+        text: f.get('NAME') || '',
+        font: '10px system-ui, sans-serif',
+        offsetY: -8,
+        fill: new ol.style.Fill({ color: '#263238' }),
+        stroke: new ol.style.Stroke({ color: '#fff', width: 2.5 }),
+        rotateWithView: false
+      })
+    });
+
+    const vector = (file, style) =&gt; new ol.layer.Vector({
+      source: new ol.source.Vector({
+        url: `data/${file}`,
+        format: new ol.format.GeoJSON({
+          dataProjection: projection,
+          featureProjection: projection
+        })
+      }),
+      style
+    });
+
+    const map = new ol.Map({
+      target: 'map',
+      layers: [
+        vector('graticules.geojson', graticuleStyle),
+        vector('countries.geojson', countryStyle),
+        vector('places.geojson', placeStyle)
+      ],
+      controls: ol.control.defaults.defaults({ attribution: false }).extend([
+        new ol.control.ZoomSlider(),
+        new ol.control.ScaleLine({ units: 'metric' }),
+        new ol.control.FullScreen(),
+        new ol.control.OverviewMap({ collapsed: true })
+      ]),
+      interactions: ol.interaction.defaults.defaults({
+        mouseWheelZoom: true,
+        altShiftDragRotate: false,
+        pinchRotate: false
+      }),
+      view: new ol.View({
+        projection,
+        enableRotation: false,
+        extent,
+        zoom: 1,
+        minZoom: 0.5,
+        maxZoom: 7,
+        smoothExtentConstraint: true
+      })
+    });
+
+    map.getView().fit(extent, { size: map.getSize() });
+    window.southUpMap = map;  // exposed for embedding and tests
+
+    const tooltip = document.getElementById('tooltip');
+    map.on('pointermove', evt =&gt; {
+      const feature = map.forEachFeatureAtPixel(evt.pixel, f =&gt; f);
+      const name = feature &amp;&amp; feature.get('NAME');
+      tooltip.style.display = name ? 'block' : 'none';
+      tooltip.style.left = evt.originalEvent.clientX + 12 + 'px';
+      tooltip.style.top = evt.originalEvent.clientY + 12 + 'px';
+      tooltip.textContent = name || '';
+    });
+  })();
+  &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+
+        <h4>6.3 Serve and smoke-test</h4>
+        <pre><code>cd "$HOME/south-up-map/out/web"
+python3 -m http.server 8000 &gt; "$HOME/south-up-map/logs/http.log" 2&gt;&amp;1 &amp;
+sleep 1
+curl -fsS http://127.0.0.1:8000/map-frame.html | grep -q 'ol.js'
+curl -fsS http://127.0.0.1:8000/data/extent.json</code></pre>
+        <p>Then run a headless interaction test with Playwright:</p>
+        <pre><code>cd "$HOME/south-up-map"
+python3 -m venv .venv
+.venv/bin/pip install --upgrade pip
+.venv/bin/pip install playwright
+.venv/bin/python -m playwright install --with-deps chromium</code></pre>
+
+        <p>Write <code>scripts/test_frame.py</code>:</p>
+        <pre><code>#!/usr/bin/env python3
+"""Headless interaction test for the web frame."""
+from playwright.sync_api import sync_playwright
+
+URL = "http://127.0.0.1:8000/map-frame.html"
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_page(viewport={"width": 1200, "height": 800})
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.goto(URL, wait_until="networkidle")
+    page.wait_for_selector(".ol-viewport")
+
+    before = page.evaluate("southUpMap.getView().getResolution()")
+    page.click(".ol-zoom-in")
+    page.wait_for_timeout(400)
+    after = page.evaluate("southUpMap.getView().getResolution()")
+    assert after &lt; before, "zoom-in did not change the resolution"
+
+    page.click(".ol-zoom-out")
+    page.wait_for_timeout(400)
+    restored = page.evaluate("southUpMap.getView().getResolution()")
+    assert restored &gt; after, "zoom-out did not change the resolution"
+
+    assert not errors, f"page errors: {errors}"
+    print("frame OK; resolution:", before, "-&gt;", after, "-&gt;", restored)
+    browser.close()</code></pre>
+        <pre><code>.venv/bin/python scripts/test_frame.py</code></pre>
+        <p class="step-meta"><strong>Done when:</strong> the frame loads without console errors, the world is fully visible on load, the +/− buttons and wheel zoom change the view, drag panning works, and hovering a country shows its name.</p>
+      </li>
+
+      <li>
+        <h3>Package the replicable pipeline</h3>
+        <p>Move every command from this plan into versioned files. No step may exist only in prose or only in a shell history.</p>
+
+        <h4>7.1 Directory contract</h4>
+        <pre><code>$HOME/south-up-map/
+├── README.md
+├── Makefile
+├── LICENSE
+├── environment/
+│   └── toolchain.txt
+├── scripts/
+│   ├── crs.env
+│   ├── download_data.sh
+│   ├── reproject.sh
+│   ├── render_map.py
+│   ├── prepare_web_data.py
+│   ├── build_frame.py
+│   ├── verify.py
+│   └── manifest.sh
+├── templates/
+│   └── map-frame.html
+├── data/
+│   ├── *.geojson
+│   └── checksums.sha256
+├── logs/
+└── out/</code></pre>
+
+        <h4>7.2 Makefile</h4>
+        <pre><code>SHELL := /bin/bash
+.DEFAULT_GOAL := all
+
+QT_QPA_PLATFORM ?= offscreen
+export QT_QPA_PLATFORM
+
+CRS := $(shell bash -c '. scripts/crs.env && printf "%s" "$$CRS"')
+export CRS
+
+.PHONY: all data reproject render web verify manifest clean distclean
+
+all: manifest
+
+data:
+	./scripts/download_data.sh
+
+reproject: data
+	./scripts/reproject.sh
+
+render: reproject
+	python3 scripts/render_map.py
+
+web: reproject
+	python3 scripts/prepare_web_data.py
+	python3 scripts/build_frame.py
+
+verify: render web
+	python3 scripts/verify.py
+
+manifest: verify
+	./scripts/manifest.sh
+
+clean:
+	rm -rf out logs
+
+distclean: clean
+	rm -rf data</code></pre>
+
+        <h4>7.3 Acquisition and projection scripts</h4>
+        <p><code>scripts/download_data.sh</code>:</p>
+        <pre><code>#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+NE_REF="${NE_REF:-v5.1.2}"
+NE_SCALE="${NE_SCALE:-50m}"
+BASE="https://raw.githubusercontent.com/nvkelso/natural-earth-vector/${NE_REF}/geojson"
+LAYERS=(admin_0_countries populated_places graticules_15)
+
+mkdir -p data
+files=()
+for layer in "${LAYERS[@]}"; do
+  f="ne_${NE_SCALE}_${layer}"
+  files+=("data/${f}.geojson")
+  if [[ ! -s "data/${f}.geojson" ]]; then
+    curl -fL --retry 5 --retry-delay 2 -o "data/${f}.geojson" "${BASE}/${f}.geojson"
+  fi
+done
+
+if [[ -f data/checksums.sha256 ]]; then
+  sha256sum -c data/checksums.sha256
+else
+  sha256sum "${files[@]}" > data/checksums.sha256
+  echo "created data/checksums.sha256 - commit it"
+fi</code></pre>
+
+        <p><code>scripts/reproject.sh</code>:</p>
+        <pre><code>#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source scripts/crs.env
+export QT_QPA_PLATFORM=offscreen
+
+NE_SCALE="${NE_SCALE:-50m}"
+mkdir -p out
+
+for pair in countries:admin_0_countries places:populated_places graticules:graticules_15; do
+  out="${pair%%:*}"
+  src="${pair##*:}"
+  qgis_process run native:reprojectlayer \
+    --INPUT="data/ne_${NE_SCALE}_${src}.geojson" \
+    --TARGET_CRS="$CRS" \
+    --OUTPUT="out/${out}_gallpeters.geojson"
+done</code></pre>
+
+        <h4>7.4 Frame builder</h4>
+        <p>Save the complete frame from step 6 as <code>templates/map-frame.html</code>, then add <code>scripts/build_frame.py</code>:</p>
+        <pre><code>#!/usr/bin/env python3
+"""Copy the frame template into the published web directory."""
+import pathlib
+import shutil
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+src = ROOT / "templates" / "map-frame.html"
+dst = ROOT / "out" / "web" / "map-frame.html"
+dst.parent.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(src, dst)
+print("wrote", dst)</code></pre>
+
+        <h4>7.5 Verification and manifests</h4>
+        <p><code>scripts/verify.py</code>:</p>
+        <pre><code>#!/usr/bin/env python3
+"""Semantic acceptance checks for the south-up Gall-Peters deliverables."""
+import json
+import pathlib
+import sys
+import xml.etree.ElementTree as ET
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "out"
+errors = []
+svg_stats = None
+
+svg_path = OUT / "south-up-gall-peters.svg"
+pdf_path = OUT / "south-up-gall-peters.pdf"
+if not svg_path.exists() or svg_path.stat().st_size == 0:
+    errors.append("missing or empty SVG")
+else:
+    tree = ET.parse(svg_path)
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+    images = tree.findall(".//svg:image", ns)
+    paths = tree.findall(".//svg:path", ns)
+    texts = tree.findall(".//svg:text", ns)
+    svg_stats = {"paths": len(paths), "texts": len(texts), "images": len(images)}
+    if images:
+        errors.append(f"SVG contains {len(images)} raster image(s)")
+    if len(paths) &lt; 100:
+        errors.append(f"SVG has only {len(paths)} paths")
+    if not texts:
+        errors.append("SVG contains no text elements")
+
+if not pdf_path.exists() or pdf_path.stat().st_size == 0:
+    errors.append("missing or empty PDF")
+
+for name in ("countries", "graticules", "places"):
+    path = OUT / "web" / "data" / f"{name}.geojson"
+    if not path.exists():
+        errors.append(f"missing {path.name}")
+        continue
+    fc = json.loads(path.read_text())
+    if fc.get("type") != "FeatureCollection" or not fc.get("features"):
+        errors.append(f"{path.name} is not a non-empty FeatureCollection")
+        continue
+    for feature in fc["features"]:
+        geom = feature.get("geometry")
+        if not geom or "coordinates" not in geom:
+            errors.append(f"{path.name} has a feature without coordinates")
+            break
+
+extent_path = OUT / "web" / "data" / "extent.json"
+if not extent_path.exists():
+    errors.append("missing extent.json")
+else:
+    extent = json.loads(extent_path.read_text())
+    if len(extent) != 4 or extent[0] &gt;= extent[2] or extent[1] &gt;= extent[3]:
+        errors.append(f"invalid extent: {extent}")
+
+frame_path = OUT / "web" / "map-frame.html"
+if not frame_path.exists():
+    errors.append("missing map-frame.html")
+else:
+    frame = frame_path.read_text()
+    for needle in ("ol.js", "ZoomSlider", "FullScreen", "ScaleLine", "dataProjection: projection"):
+        if needle not in frame:
+            errors.append(f"frame is missing {needle!r}")
+
+report = {"ok": not errors, "errors": errors, "svg": svg_stats}
+(OUT / "verification.json").write_text(json.dumps(report, indent=2) + "\n")
+print(json.dumps(report, indent=2))
+sys.exit(0 if not errors else 1)</code></pre>
+
+        <p><code>scripts/manifest.sh</code>:</p>
+        <pre><code>#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+all=(
+  out/south-up-gall-peters.svg
+  out/south-up-gall-peters.pdf
+  out/preview.png
+  out/verification.json
+  out/web/map-frame.html
+  out/web/data/countries.geojson
+  out/web/data/graticules.geojson
+  out/web/data/places.geojson
+  out/web/data/extent.json
+)
+deterministic=(
+  out/web/map-frame.html
+  out/web/data/countries.geojson
+  out/web/data/graticules.geojson
+  out/web/data/places.geojson
+  out/web/data/extent.json
+)
+
+sha256sum "${all[@]}" | sort -k2 > out/manifest.all.sha256
+sha256sum "${deterministic[@]}" | sort -k2 > out/manifest.deterministic.sha256
+echo "wrote out/manifest.all.sha256 and out/manifest.deterministic.sha256"</code></pre>
+
+        <h4>7.6 README.md</h4>
+        <pre><code># South-Up Gall–Peters World Map
+
+Reproducible pipeline that turns raw Natural Earth GeoJSON into:
+
+- `out/south-up-gall-peters.svg` - full vector world map
+- `out/south-up-gall-peters.pdf` - print companion
+- `out/web/map-frame.html` - iframe-embeddable interactive map
+
+## Pinned inputs
+
+| Input | Pin |
+| --- | --- |
+| Natural Earth vector | `nvkelso/natural-earth-vector` tag `v5.1.2` |
+| QGIS | see `environment/toolchain.txt` |
+| OpenLayers | 10.6.1 |
+| Fonts | DejaVu Sans (`fonts-dejavu-core`) |
+
+Natural Earth data is public domain. Record the code license in `LICENSE`.
+
+## Quick start
+
+```bash
+sudo apt-get install -y qgis python3-qgis curl xvfb fonts-dejavu-core
+make all
+```
+
+Use `NE_SCALE=10m make all` for large wall prints. Changing scale requires `make distclean` first, because the input checksum file is pinned per run.
+
+`make all` runs: acquire -&gt; project -&gt; render -&gt; web data -&gt; frame -&gt; verify -&gt; manifest.
+
+## Stage contract
+
+| Target | Script | Input | Output |
+| --- | --- | --- | --- |
+| `data` | `scripts/download_data.sh` | pinned URLs | `data/*.geojson` |
+| `reproject` | `scripts/reproject.sh` | `data/` + CRS | `out/*_gallpeters.geojson` |
+| `render` | `scripts/render_map.py` | projected layers | SVG, PDF, preview |
+| `web` | `scripts/prepare_web_data.py`, `scripts/build_frame.py` | projected layers + template | `out/web/` |
+| `verify` | `scripts/verify.py` | outputs | `out/verification.json` |
+| `manifest` | `scripts/manifest.sh` | outputs | `out/manifest.*.sha256` |
+
+## Reproduce and audit
+
+```bash
+make all
+cp out/manifest.deterministic.sha256 /tmp/run1.sha256
+make clean
+make all
+diff -u /tmp/run1.sha256 out/manifest.deterministic.sha256
+```
+
+An empty diff means the deterministic artifacts reproduced. The SVG/PDF are checked semantically because QGIS embeds timestamps and may change label placement across versions.
+
+Audit files: `environment/toolchain.txt`, `data/checksums.sha256`, `logs/`, `out/verification.json`, `out/manifest.*.sha256`.
+
+## Embed the frame
+
+```html
+&lt;iframe src="/maps/south-up/map-frame.html" style="width:100%;height:70vh;border:0" title="South-up Gall–Peters world map" loading="lazy"&gt;&lt;/iframe&gt;
+```
+
+Serve the whole `out/web/` directory over HTTP; the frame fetches GeoJSON and `extent.json` at runtime.
+
+## Deviations
+
+Record any change from the reference scripts here: what changed, why, and the
+QGIS/OS version that required it. The acceptance criteria and output contract
+must not be weakened.</code></pre>
+
+        <p>Create <code>LICENSE</code>: choose a license intentionally (MIT is a safe default for the code) and keep the Natural Earth public-domain note in the README.</p>
+
+        <h4>7.7 Capture the environment</h4>
+        <pre><code>cd "$HOME/south-up-map"
+chmod +x scripts/*.sh
+{
+  cat /etc/os-release
+  uname -a
+  qgis_process --version
+  python3 --version
+  fc-match "DejaVu Sans"
+} &gt; environment/toolchain.txt 2&gt;&amp;1
+cat environment/toolchain.txt</code></pre>
+
+        <p class="step-meta"><strong>Done when:</strong> <code>make clean &amp;&amp; make all</code> succeeds from the project root, <code>out/verification.json</code> reports <code>"ok": true</code>, both manifests exist, and <code>README.md</code> lets a new operator run the pipeline without reading this plan.</p>
+      </li>
+
+      <li>
+        <h3>Verify and package</h3>
+        <h4>Vector image checks</h4>
+        <pre><code>cd "$HOME/south-up-map"
+xmllint --noout out/south-up-gall-peters.svg
+pdfinfo out/south-up-gall-peters.pdf | head
+
+python3 - &lt;&lt;'EOF'
+import xml.etree.ElementTree as ET
+t = ET.parse('out/south-up-gall-peters.svg')
+ns = {'svg': 'http://www.w3.org/2000/svg'}
+images = len(t.findall('.//svg:image', ns))
+paths = len(t.findall('.//svg:path', ns))
+texts = len(t.findall('.//svg:text', ns))
+print('images:', images, 'paths:', paths, 'texts:', texts)
+assert images == 0, 'SVG must be pure vector'
+assert paths &gt; 100, 'expected country/graticule paths'
+EOF</code></pre>
+        <p>A zero-raster check is the hard requirement. The label orientation check stays a blocking visual check: every label must read upright in <code>out/preview.png</code>.</p>
+
+        <h4>Web frame checks</h4>
+        <ul class="plain">
+          <li><code>out/web/map-frame.html</code> loads over HTTP with no console errors.</li>
+          <li>Drag pan, wheel zoom, pinch zoom (with two-finger rotation disabled), +/− buttons, zoom slider, scale line, fullscreen, and overview map all respond.</li>
+          <li>Hovering a country shows its name; populated places are labeled upright.</li>
+          <li>The initial view fits the whole world.</li>
+        </ul>
+
+        <h4>Reproduction test</h4>
+        <p>Run the pipeline twice from a clean output tree and compare the deterministic manifest:</p>
+        <pre><code>cd "$HOME/south-up-map"
+make all
+cp out/manifest.deterministic.sha256 /tmp/run1.sha256
+make distclean
+make all
+diff -u /tmp/run1.sha256 out/manifest.deterministic.sha256</code></pre>
+        <p>An empty diff is the reproducibility pass. Treat a non-empty diff as a failure: identify which stage changed, fix it, and rerun.</p>
+
+        <h4>Final artifact inventory</h4>
+        <pre><code>cd "$HOME/south-up-map"
+find out -maxdepth 3 -type f -printf '%10s  %p\n' | sort -k2
+cat out/verification.json</code></pre>
+        <p class="step-meta"><strong>Done when:</strong> the inventory contains the SVG, the PDF, the frame, the three GeoJSON files, <code>extent.json</code>, <code>verification.json</code>, and both manifests; all checks above pass and the reproduction diff is empty.</p>
+      </li>
+
+    </ol>
+  </section>
+
+  <section id="gotchas" aria-labelledby="gotchas-heading">
+    <h2 id="gotchas-heading">Practical gotchas to watch</h2>
+    <div class="gotchas">
+
+      <article class="gotcha">
+        <h3>180° rotation vs. mirror flip</h3>
+        <p>A true south-up map rotates 180° (so South is up and West/East stay geographically consistent with a rotated globe). Mirroring vertically without rotating horizontally scrambles coastlines. In code, rotate by negating both x and y: <code>[-x, -y]</code>. Never negate y alone.</p>
+      </article>
+
+      <article class="gotcha">
+        <h3>Upside-down labels</h3>
+        <p>If labels rotate with the map item, disable “Allow upside down labels” and keep text orientation horizontal. As a last resort, use a south-up CRS with both axes negated (<code>+axis=wsu</code> added to the PROJ string), so the map is south-up natively and no layout rotation is needed. Verify that coastlines are rotated, not mirrored, before accepting that alternative.</p>
+      </article>
+
+      <article class="gotcha">
+        <h3>Datum-line splits</h3>
+        <p>If country polygons tear across the antimeridian after reprojecting, re-save/fix the geometries with <strong>Vector ► Geometry Tools ► Fix Geometries</strong> (headless: <code>qgis_process run native:fixgeometries --INPUT=... --OUTPUT=...</code>), or shift <code>lon_0</code> if you prefer a Pacific-centered frame.</p>
+      </article>
+
+      <article class="gotcha">
+        <h3>Headless Qt failures</h3>
+        <p>If QGIS aborts with an X11 or platform-plugin error, confirm <code>QT_QPA_PLATFORM=offscreen</code>. If that still fails, run the same command under <code>xvfb-run -a</code>.</p>
+      </article>
+
+      <article class="gotcha">
+        <h3>Missing fonts</h3>
+        <p>QGIS silently substitutes fonts. Install <code>fonts-dejavu-core</code> and check with <code>fc-match "DejaVu Sans"</code> before exporting, or the SVG text may reflow when opened elsewhere.</p>
+      </article>
+
+      <article class="gotcha">
+        <h3>Web frame must be served over HTTP</h3>
+        <p><code>fetch('data/extent.json')</code> fails under <code>file://</code>. Always host the whole <code>out/web/</code> directory, or the iframe will render a blank map.</p>
+      </article>
+
+      <article class="gotcha">
+        <h3>CDN dependency</h3>
+        <p>The frame loads OpenLayers from jsDelivr. If the destination site must work offline or behind a strict CSP, vendor <code>ol.js</code> and <code>ol.css</code> into <code>out/web/vendor/</code> and update the two references.</p>
+      </article>
+
+    </div>
+  </section>
+
+  <section id="next-steps" aria-labelledby="next-steps-heading">
+    <h2 id="next-steps-heading">Next steps</h2>
+    <ul class="plain">
+      <li>Write a PyQGIS script to automate CRS and layout end to end.</li>
+      <li>Compare Gall–Peters vs. Equal Earth PROJ strings.</li>
+      <li>Add a graticule edge-label layer with latitude/longitude annotations if the optional QGIS grid annotations are insufficient.</li>
+    </ul>
+  </section>
+
+</main>
+</body>
+</html>

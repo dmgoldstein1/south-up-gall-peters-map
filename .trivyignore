@@ -1,0 +1,5 @@
+# GitLab CI job runner containers (ci/Dockerfile.qgis, ci/Dockerfile.playwright)
+# intentionally run as root for runner proxy CA installation
+# (/etc/gitlab-ci-proxy/install-ca.sh) and /builds workspace permissions.
+DS-0002
+AVD-DS-0002

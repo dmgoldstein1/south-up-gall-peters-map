@@ -1,0 +1,2 @@
+# Exclude generated/vendored map deliverables from SAST (source templates/ and scripts/ are scanned).
+out/

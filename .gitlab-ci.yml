@@ -1,0 +1,285 @@
+# GitLab CI/CD pipeline for the South-Up Gall-Peters World Map
+# Runs full build, cartographic verification, determinism check, and Playwright
+# browser E2E tests automatically on Merge Request creation/updates and main.
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+
+default:
+  interruptible: true
+
+stages:
+  - build
+  - test
+  - deploy
+
+variables:
+  DEBIAN_FRONTEND: noninteractive
+  QT_QPA_PLATFORM: offscreen
+  XDG_RUNTIME_DIR: /tmp/runtime-ci
+  GIT_DEPTH: "1"
+  CI_USE_REPROJECT_CACHE: "1"
+  CI_USE_BUILD_CACHE: "1"
+  # Override to pre-baked image (e.g. local/upside-down-map-qgis:ubuntu24.04-v1
+  # or $CI_REGISTRY_IMAGE/qgis-ci:ubuntu24.04-v1 once Container Registry is enabled).
+  QGIS_CI_IMAGE: "ubuntu:24.04"
+  # Override to pre-baked image (e.g. local/upside-down-map-playwright:v1.52.0-noble
+  # or $CI_REGISTRY_IMAGE/playwright-ci:v1.52.0-noble).
+  PLAYWRIGHT_CI_IMAGE: "mcr.microsoft.com/playwright/python:v1.52.0-noble"
+
+build_and_verify:
+  stage: build
+  image: $QGIS_CI_IMAGE
+  resource_group: heavy-qgis-build
+  timeout: 30m
+  variables:
+    APT_CACHE_DIR: "$CI_PROJECT_DIR/.cache/apt"
+  cache:
+    - key: "apt-qgis-ubuntu24.04-v1"
+      when: always
+      paths:
+        - .cache/apt/archives/
+        - .cache/apt/lists/
+    - key:
+        prefix: data-v1
+        files:
+          - data/checksums.sha256
+      paths:
+        - data/wb_adm0_countries.geojson
+        - data/wb_disputed_areas.geojson
+        - data/wb_adm0_boundaries.geojson
+        - data/wb_adm1_subdivisions.geojson
+        - data/wb_adm1_boundaries.geojson
+        - data/wb_places.geojson
+        - data/wb_graticules_15.geojson
+        - data/vendor/ol.css
+        - data/vendor/ol.js
+    - key:
+        prefix: reproject-color-v2
+        # GitLab limits cache:key:files to 2 entries; scripts/reproject_cache.py
+        # verifies the full SHA-256 closure (including color_countries.py & themes.py).
+        files:
+          - scripts/crs.env
+          - scripts/reproject.py
+      # Derived artifacts: only save on success so a failed run cannot
+      # replace a known-good cache with partial output.
+      paths:
+        - out/countries_gallpeters.geojson
+        - out/disputed_gallpeters.geojson
+        - out/adm0_boundaries_gallpeters.geojson
+        - out/subdivisions_gallpeters.geojson
+        - out/subdivisions_lines_gallpeters.geojson
+        - out/places_gallpeters.geojson
+        - out/graticules_gallpeters.geojson
+        - out/.color.sha256
+    - key:
+        prefix: labels-render-v1
+        # GitLab limits cache:key:files to 2 entries; scripts/build_cache.py
+        # verifies the full SHA-256 closure across all label, theme & asset scripts.
+        files:
+          - scripts/place_labels.py
+          - scripts/render_map.py
+      # Derived artifacts: only save on success (see the web stamp below).
+      paths:
+        - out/country_labels_placed.geojson
+        - out/country_callouts.geojson
+        - out/country_callout_dots.geojson
+        - out/places_labels_placed.geojson
+        - out/places_markers_placed.geojson
+        - out/subdivisions_labels_placed.geojson
+        - out/label_placement_report.json
+        - out/.labels.sha256
+        - .cache/render/
+        # Web stamp shares this entry (GitLab allows max 4 caches per job).
+        # Never cache out/web/ itself: it is a tracked deliverable restored
+        # from the checkout, and a stale cached copy would trip
+        # check_committed_deliverables.py before the stamp could reject it.
+        # The stamp is verified against every input and output before it may
+        # skip a rebuild, so a stale stamp only costs one rebuild.
+        - out/.web.sha256
+  before_script:
+    - |
+      if ! command -v qgis_process >/dev/null 2>&1 || ! command -v xmllint >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
+        mkdir -p "$APT_CACHE_DIR/archives/partial" "$APT_CACHE_DIR/lists/partial"
+        apt-get update -qq \
+          -o Dir::State::Lists="$APT_CACHE_DIR/lists" \
+          -o Acquire::Languages=none
+        apt-get install -y -qq --no-install-recommends \
+          -o Dir::State::Lists="$APT_CACHE_DIR/lists" \
+          -o Dir::Cache::Archives="$APT_CACHE_DIR/archives" \
+          -o APT::Keep-Downloaded-Packages="true" \
+          -o Dpkg::Options::="--force-unsafe-io" \
+          -o Dpkg::Options::="--path-exclude=/usr/share/doc/*" \
+          -o Dpkg::Options::="--path-exclude=/usr/share/man/*" \
+          -o Dpkg::Options::="--path-exclude=/usr/share/locale/*" \
+          make git curl ca-certificates \
+          qgis python3-qgis python3-gdal \
+          gdal-bin proj-bin libxml2-utils poppler-utils \
+          fonts-dejavu-core libqt5svg5
+      fi
+    - mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+  script:
+    - python3 scripts/check_committed_deliverables.py prebuild --snapshot "$XDG_RUNTIME_DIR/committed_deliverables.json"
+    - make all
+    - sha256sum -c data/checksums.sha256
+    - sha256sum -c out/manifest.all.sha256
+    - sha256sum -c out/manifest.deterministic.sha256
+    - python3 scripts/check_committed_deliverables.py postbuild --snapshot "$XDG_RUNTIME_DIR/committed_deliverables.json"
+    # Determinism check: rebuild deterministic web artifacts cleanly and assert empty diff
+    - cp out/manifest.deterministic.sha256 "$XDG_RUNTIME_DIR/det_run1.sha256"
+    - python3 scripts/prepare_web_data.py
+    - python3 scripts/build_frame.py
+    - ./scripts/manifest.sh
+    - diff -u "$XDG_RUNTIME_DIR/det_run1.sha256" out/manifest.deterministic.sha256
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - out/verification.json
+      - out/manifest.all.sha256
+      - out/manifest.deterministic.sha256
+      - out/preview.png
+      - out/preview-dark.png
+      - out/south-up-gall-peters.svg
+      - out/south-up-gall-peters-dark.svg
+      - out/south-up-gall-peters.pdf
+      - out/south-up-gall-peters-dark.pdf
+      - out/web/
+      - logs/
+
+playwright_browser_tests:
+  stage: test
+  image: $PLAYWRIGHT_CI_IMAGE
+  needs:
+    - job: build_and_verify
+      artifacts: true
+  timeout: 15m
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+    PLAYWRIGHT_SITE_DIR: "$CI_PROJECT_DIR/.cache/py-playwright"
+    PYTHONPATH: "$CI_PROJECT_DIR/.cache/py-playwright"
+  cache:
+    - key: "playwright-py-1.52.0-v2"
+      when: always
+      paths:
+        - .cache/pip
+        - .cache/py-playwright
+  before_script:
+    - |
+      if ! python3 -c "import playwright" >/dev/null 2>&1; then
+        mkdir -p "$PLAYWRIGHT_SITE_DIR"
+        python3 -m pip install --target "$PLAYWRIGHT_SITE_DIR" playwright==1.52.0
+      fi
+  script:
+    - set -euo pipefail
+    - mkdir -p logs
+    # Runs http, file://, http_fetch_fallback, and scripts/test_graticule_pan_stability.py
+    - python3 scripts/test_frame.py | tee logs/test.log
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - logs/test.log
+
+python_quality_gate:
+  stage: test
+  image: $PLAYWRIGHT_CI_IMAGE
+  needs: []
+  script:
+    - python3 scripts/ci_quality_gate.py
+
+mr_code_quality_python:
+  stage: test
+  image: ghcr.io/astral-sh/ruff:alpine
+  needs: []
+  variables:
+    RUFF_CACHE_DIR: "$CI_PROJECT_DIR/.cache/ruff"
+  cache:
+    - key: "ruff-v1"
+      when: always
+      paths:
+        - .cache/ruff
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - ruff --version
+    - ruff check --exit-zero --output-format=gitlab --output-file=gl-code-quality-report.json .
+    - ruff check .
+  artifacts:
+    when: always
+    expire_in: 7 days
+    reports:
+      codequality: gl-code-quality-report.json
+    paths:
+      - gl-code-quality-report.json
+
+mr_lint_shell:
+  stage: test
+  image: koalaman/shellcheck-alpine:stable
+  needs: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - shellcheck --version
+    - find . -type f -name '*.sh' -not -path './.git/*' -exec shellcheck {} +
+
+mr_lint_dockerfile:
+  stage: test
+  image: hadolint/hadolint:latest-alpine
+  needs: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - hadolint --version
+    - find . -type f \( -name 'Dockerfile' -o -name 'Dockerfile.*' -o -name '*.Dockerfile' \) -not -path './.git/*' -exec hadolint {} +
+
+mr_trivy_fs_scan:
+  stage: test
+  image:
+    name: aquasec/trivy:latest
+    entrypoint: [""]
+  needs: []
+  variables:
+    TRIVY_CACHE_DIR: "$CI_PROJECT_DIR/.cache/trivy"
+  cache:
+    - key: "trivy-db-v1"
+      when: always
+      paths:
+        - .cache/trivy
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - trivy --version
+    - trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 .
+
+# Deploy the progressive-LOD JSON web map to Cloudflare Workers Static Assets
+# through the ESXi credential broker (no raw Cloudflare token in CI). Requires:
+#   * protected/masked File variable ESXI_BROKER_AGENT_YAML (agt_* token,
+#     broker url on :8444),
+#   * an approved cloudflare_zone grant for
+#     cartographersforsocialequality.org (89062783c12b70a20adc46a24e7935e9),
+#   * the broker release that serves the Workers Static Assets routes.
+deploy_cloudflare_production:
+  stage: deploy
+  image: python:3.12-slim
+  interruptible: false
+  resource_group: cloudflare-prod-deploy
+  needs:
+    - job: build_and_verify
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+  variables:
+    ESXI_BROKER_TOKEN_FILE: "$CI_PROJECT_DIR/esxi-broker-agent.yaml"
+  before_script:
+    - test -n "$ESXI_BROKER_AGENT_YAML"
+    - printf '%s\n' "$ESXI_BROKER_AGENT_YAML" > "$ESXI_BROKER_TOKEN_FILE"
+    - chmod 600 "$ESXI_BROKER_TOKEN_FILE"
+  script:
+    - python3 scripts/stage_cloudflare.py
+    - python3 scripts/deploy_cloudflare_broker.py --token-file "$ESXI_BROKER_TOKEN_FILE"
